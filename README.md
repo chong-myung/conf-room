@@ -13,7 +13,7 @@ LLM은 일반 질문에 답하거나, 예약 관련 요청이면 도구(`search_
 화면은 LLM이 아니라 서버 템플릿(`server/src/ui/templates.ts`)이 만듭니다. 그래서 LLM을 바꿔도 화면은 그대로입니다.
 화면은 A2UI 기본 컴포넌트에 **전용 컴포넌트**를 더한 우리 카탈로그로 그립니다.
 - `shared/room-catalog.ts`: 카탈로그 ID와 전용 컴포넌트의 이름·속성. 서버와 웹이 함께 씁니다.
-- `web/src/roomCatalog.tsx`: 전용 컴포넌트를 React로 그리는 법. 지금은 결과 한 줄 `RoomOption`과 월간 예약 달력 `BookingCalendar`(`web/src/BookingCalendar.tsx`)가 있습니다.
+- `web/src/roomCatalog.tsx`: 전용 컴포넌트를 React로 그리는 법. 지금은 결과 목록 `RoomList`, 조건 입력 폼 `SearchForm`(`web/src/SearchForm.tsx`), 월간 예약 달력 `BookingCalendar`(`web/src/BookingCalendar.tsx`)가 있습니다.
 - 전용 컴포넌트를 더하려면 위 두 파일에 하나씩 추가하고, 서버 템플릿에서 그 이름을 씁니다.
 대화 기록은 브라우저 탭(세션)별로 서버 메모리에 남아, 같은 탭에서는 앞선 대화와 버튼으로 한 예약을 기억합니다.
 

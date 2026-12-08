@@ -2,9 +2,9 @@
 // 각 함수는 "새 surface 하나"를 만드는 메시지 3개를 돌려준다:
 //   createSurface → updateComponents(화면 구조) → updateDataModel(화면에 들어갈 데이터)
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
-import { type Booking, type Criteria, type Room } from "../domain/rooms.js";
+import { CLOSE, OPEN, type Booking, type Criteria, type Room } from "../domain/rooms.js";
 import { formatDate } from "../time.js";
-import { BOOKING_CALENDAR, ROOM_CATALOG_ID, ROOM_OPTION, type CalendarBooking } from "../../../shared/room-catalog.js";
+import { BOOKING_CALENDAR, ROOM_CATALOG_ID, ROOM_LIST, SEARCH_FORM, type CalendarBooking, type RoomSummary } from "../../../shared/room-catalog.js";
 
 const VERSION = "v0.9" as const;
 
@@ -63,51 +63,50 @@ export interface FormValues {
 }
 
 /**
- * 조건 입력 폼. 입력값은 데이터 모델(/datetime 등)에 양방향 바인딩되고,
- * [검색] 버튼을 누르면 그 값이 액션 context에 담겨 서버로 간다.
+ * 조건 입력 폼 (전용 컴포넌트 하나). 입력값은 데이터 모델(/datetime 등)에 양방향 바인딩되고,
+ * [빈 회의실 찾기]를 누르면 그 값이 액션 context에 담겨 서버로 간다.
  */
 export function searchForm(title: string, values: FormValues): A2uiMessage[] {
   return surface(
     "form",
     [
-      { id: "root", component: "Card", child: "col" },
-      { id: "col", component: "Column", children: ["title", "when", "attendees", "duration", "submit"] },
-      { id: "title", component: "Text", text: title, variant: "h4" },
-      { id: "when", component: "DateTimeInput", label: "날짜와 시작 시간", enableDate: true, enableTime: true, value: { path: "/datetime" } },
-      { id: "attendees", component: "TextField", label: "참석 인원", variant: "number", value: { path: "/attendees" } },
-      { id: "duration", component: "TextField", label: "회의 시간(분)", variant: "number", value: { path: "/duration" } },
-      ...button(
-        "submit",
-        "빈 회의실 찾기",
-        Actions.search,
-        { datetime: { path: "/datetime" }, attendees: { path: "/attendees" }, duration: { path: "/duration" } },
-        true,
-      ),
+      {
+        id: "root",
+        component: SEARCH_FORM,
+        title,
+        datetime: { path: "/datetime" },
+        attendees: { path: "/attendees" },
+        duration: { path: "/duration" },
+        open: OPEN,
+        close: CLOSE,
+        action: {
+          event: {
+            name: Actions.search,
+            context: { datetime: { path: "/datetime" }, attendees: { path: "/attendees" }, duration: { path: "/duration" } },
+          },
+        },
+      },
     ],
     { ...values },
   );
 }
 
-/** 검색 결과. 회의실 목록은 List 템플릿으로 데이터(/rooms) 개수만큼 반복해서 그린다. */
+/** 검색 결과 (전용 컴포넌트 하나). 줄의 [예약하기]는 /selected에 방 ID를 써 넣고 select 액션을 보낸다. */
 export function searchResults(c: Criteria, rooms: Room[]): A2uiMessage[] {
+  const summaries: RoomSummary[] = rooms.map((r) => ({ id: r.id, name: r.name, floor: r.floor, capacity: r.capacity }));
   return surface(
     "results",
     [
-      { id: "root", component: "Card", child: "col" },
-      { id: "col", component: "Column", children: ["title", "rooms"] },
-      { id: "title", component: "Text", text: `예약 가능한 회의실 · ${describe(c)}`, variant: "h4" },
-      { id: "rooms", component: "List", children: { componentId: "room-row", path: "/rooms" } },
-      // 아래는 목록의 "한 줄" 템플릿(전용 컴포넌트). path가 "/"로 시작하지 않으면 각 항목 기준 상대 경로다.
       {
-        id: "room-row",
-        component: ROOM_OPTION,
-        name: { path: "name" },
-        floor: { path: "floor" },
-        capacity: { path: "capacity" },
-        action: { event: { name: Actions.select, context: { roomId: { path: "id" }, ...c } } },
+        id: "root",
+        component: ROOM_LIST,
+        title: `예약 가능한 회의실 · ${describe(c)}`,
+        rooms: { path: "/rooms" },
+        selected: { path: "/selected" },
+        action: { event: { name: Actions.select, context: { roomId: { path: "/selected" }, ...c } } },
       },
     ],
-    { rooms: rooms.map((r) => ({ id: r.id, name: r.name, floor: r.floor, capacity: r.capacity })) },
+    { rooms: summaries, selected: "" },
   );
 }
 

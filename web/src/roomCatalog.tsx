@@ -6,31 +6,72 @@ import { basicCatalog } from "@a2ui/web_core/v0_9/basic_catalog";
 import {
   BOOKING_CALENDAR,
   ROOM_CATALOG_ID,
-  ROOM_OPTION,
+  ROOM_LIST,
+  SEARCH_FORM,
   bookingCalendarProps,
-  roomOptionProps,
+  roomListProps,
+  searchFormProps,
   type CalendarBooking,
+  type RoomSummary,
 } from "../../shared/room-catalog";
 import { BookingCalendar } from "./BookingCalendar";
+import { SearchForm } from "./SearchForm";
 
-const RoomOptionApi = {
-  name: ROOM_OPTION,
-  schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(roomOptionProps(CommonSchemas)),
+const RoomListApi = {
+  name: ROOM_LIST,
+  schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(roomListProps(CommonSchemas)),
 };
 
-// props는 데이터 바인딩이 풀린 값이다. action은 누르면 서버로 이벤트를 보내는 함수다.
-const RoomOption = createComponentImplementation(RoomOptionApi, ({ props }) => (
-  <div className="room-option">
-    <div>
-      <div className="room-name">{props.name}</div>
-      <div className="room-meta">
-        {props.floor} · 최대 {props.capacity}명
-      </div>
-    </div>
-    <button type="button" onClick={() => void props.action()}>
-      예약하기
-    </button>
-  </div>
+// props는 데이터 바인딩이 풀린 값이다. action은 누르면 서버로 이벤트를 보내는 함수이고,
+// 그 context는 누른 순간의 데이터 모델을 읽는다. 그래서 setSelected로 방 ID를 먼저 써 넣고 action을 부른다.
+const RoomList = createComponentImplementation(RoomListApi, ({ props }) => {
+  const rooms = Array.isArray(props.rooms) ? (props.rooms as RoomSummary[]) : [];
+  return (
+    <section className="room-list" aria-label={props.title}>
+      <h4>{props.title}</h4>
+      <ul>
+        {rooms.map((room) => (
+          <li key={room.id} className="room-option">
+            <div>
+              <div className="room-name">{room.name}</div>
+              <div className="room-meta">
+                {room.floor} · 최대 {room.capacity}명
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                props.setSelected(room.id);
+                void props.action();
+              }}
+            >
+              예약하기
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+});
+
+const SearchFormApi = {
+  name: SEARCH_FORM,
+  schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(searchFormProps(CommonSchemas)),
+};
+
+const SearchFormImpl = createComponentImplementation(SearchFormApi, ({ props }) => (
+  <SearchForm
+    title={props.title}
+    datetime={props.datetime ?? ""}
+    attendees={props.attendees ?? ""}
+    duration={props.duration ?? ""}
+    open={props.open}
+    close={props.close}
+    setDatetime={props.setDatetime}
+    setAttendees={props.setAttendees}
+    setDuration={props.setDuration}
+    onSubmit={() => void props.action()}
+  />
 ));
 
 const BookingCalendarApi = {
@@ -53,7 +94,7 @@ const BookingCalendarImpl = createComponentImplementation(BookingCalendarApi, ({
 export const roomCatalog = new Catalog(
   ROOM_CATALOG_ID,
   "0.9",
-  [...basicCatalog.components.values(), RoomOption, BookingCalendarImpl],
+  [...basicCatalog.components.values(), RoomList, SearchFormImpl, BookingCalendarImpl],
   [...basicCatalog.functions.values()],
   basicCatalog.themeSchema,
 );
