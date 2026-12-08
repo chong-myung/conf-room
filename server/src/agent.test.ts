@@ -62,6 +62,9 @@ function actionContext(messages: A2uiMessage[], name: string): Record<string, un
 const surfaceIdOf = (msgs: A2uiMessage[]) => (msgs.find((m) => "createSurface" in m) as any).createSurface.surfaceId as string;
 const dataOf = (msgs: A2uiMessage[]) => (msgs.find((m) => "updateDataModel" in m) as any).updateDataModel.value;
 const S = "session-1";
+/** 테스트의 지금: 서울 2026-12-08 12:00. 실제 시계를 쓰면 날짜가 지나며 결과가 바뀐다. */
+const NOW = () => new Date("2026-12-08T03:00:00Z");
+const rootOf = (msgs: A2uiMessage[]) => (msgs.find((m) => "updateComponents" in m) as any).updateComponents.components[0];
 
 describe("일반 대화", () => {
   it("예약과 무관한 질문에는 말풍선 답변만 하고 화면은 그리지 않는다", async () => {
@@ -74,7 +77,7 @@ describe("일반 대화", () => {
 
   it("다음 요청에 앞선 대화, 도구 결과, 화면 버튼 동작이 순서대로 들어간다", async () => {
     const { model, seen } = scripted(search({ date: "2026-12-09", startTime: "10:00", attendees: 4 }), reply("네, 방금 회의실 A를 잡으셨어요."));
-    const agent = new BookingAgent(model, new RoomService());
+    const agent = new BookingAgent(model, new RoomService(), NOW);
 
     const first = await agent.handleText(S, "내일 10시 4명");
     await agent.handleAction(S, { name: Actions.confirm, context: { ...actionContext(first.messages, Actions.select), roomId: "A" } });
@@ -90,14 +93,14 @@ describe("일반 대화", () => {
 
   it("거절된 요청은 사과 문구를 보이고 기록에 남기지 않는다", async () => {
     const { model } = scripted("refused");
-    const agent = new BookingAgent(model, new RoomService());
+    const agent = new BookingAgent(model, new RoomService(), NOW);
     expect(await agent.handleText(S, "...")).toEqual({ reply: "죄송해요, 그 요청에는 답할 수 없어요.", messages: [] });
     expect(agent.transcript(S)).toEqual([]);
   });
 
   it("세션마다 기록이 따로다", async () => {
     const { model, seen } = scripted(reply("a"), reply("b"));
-    const agent = new BookingAgent(model, new RoomService());
+    const agent = new BookingAgent(model, new RoomService(), NOW);
     await agent.handleText("s1", "안녕");
     await agent.handleText("s2", "안녕");
     expect(seen[1]).toHaveLength(1);
@@ -107,7 +110,7 @@ describe("일반 대화", () => {
 describe("search_rooms 도구", () => {
   it("조건이 다 있으면 인원을 수용하는 빈 방 목록을 그린다", async () => {
     const { model } = scripted(search({ date: "2026-12-09", startTime: "15:00", attendees: 5 }));
-    const result = await new BookingAgent(model, new RoomService()).handleText(S, "내일 3시 5명");
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "내일 3시 5명");
     expect(result.reply).toBeNull();
     expect(render(result.messages)).toEqual(["results"]);
     expect(dataOf(result.messages).rooms.map((r: any) => r.id)).toEqual(["B", "C", "D"]);
@@ -115,26 +118,26 @@ describe("search_rooms 도구", () => {
 
   it("인원이 빠지면 아는 값을 채운 폼을 그린다", async () => {
     const { model } = scripted(search({ date: "2026-12-09", startTime: "15:00" }));
-    const result = await new BookingAgent(model, new RoomService()).handleText(S, "내일 3시");
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "내일 3시");
     expect(render(result.messages)).toEqual(["form"]);
     expect(dataOf(result.messages)).toEqual({ datetime: "2026-12-09T15:00", attendees: "", duration: "60" });
   });
 
   it("모델이 형식에 안 맞는 입력을 주면 빈 폼을 그린다", async () => {
     const { model } = scripted(search({ attendees: "많이" }));
-    const result = await new BookingAgent(model, new RoomService()).handleText(S, "회의실");
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "회의실");
     expect(render(result.messages)).toEqual(["form"]);
   });
 
   it("운영 시간 밖이면 사유와 함께 폼을 그린다", async () => {
     const { model } = scripted(search({ date: "2026-12-09", startTime: "17:30", attendees: 5 }));
-    const result = await new BookingAgent(model, new RoomService()).handleText(S, "5시 반");
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "5시 반");
     expect(render(result.messages)).toEqual(["form"]);
   });
 
   it("글과 도구 호출이 함께 오면 둘 다 돌려준다", async () => {
     const { model } = scripted({ text: "찾아볼게요.", calls: [{ id: "c1", name: "list_bookings", input: { date: "2026-12-09" } }] });
-    const result = await new BookingAgent(model, new RoomService()).handleText(S, "내일 예약 현황");
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "내일 예약 현황");
     expect(result.reply).toBe("찾아볼게요.");
     expect(render(result.messages)).toEqual(["calendar"]);
   });
@@ -164,21 +167,21 @@ describe("list_bookings 도구 (월간 달력)", () => {
 
   it("날짜를 주면 그 달을 열고 그 날을 강조한다", async () => {
     const { model } = scripted(tool("list_bookings", { date: "2027-01-05" }));
-    const result = await new BookingAgent(model, seeded()).handleText(S, "1월 5일 예약 현황");
+    const result = await new BookingAgent(model, seeded(), NOW).handleText(S, "1월 5일 예약 현황");
     expect(dataOf(result.messages)).toMatchObject({ month: "2027-01", highlight: "2027-01-05", prev: "2026-12", next: "2027-02" });
     expect(dataOf(result.messages).bookings.map((b: any) => b.id)).toEqual(["BK-4"]);
   });
 
   it("예약이 없는 달도 빈 달력을 그린다", async () => {
     const { model } = scripted(tool("list_bookings", { date: "2027-03-10" }));
-    const result = await new BookingAgent(model, seeded()).handleText(S, "3월 예약 현황");
+    const result = await new BookingAgent(model, seeded(), NOW).handleText(S, "3월 예약 현황");
     expect(render(result.messages)).toEqual(["calendar"]);
     expect(dataOf(result.messages).bookings).toEqual([]);
   });
 
   it("달력의 이전/다음 버튼은 새 카드 없이 그 달력의 데이터만 바꾸고 대화 기록에 남긴다", async () => {
     const { model } = scripted(tool("list_bookings", { date: "2026-12-08" }));
-    const agent = new BookingAgent(model, seeded());
+    const agent = new BookingAgent(model, seeded(), NOW);
     const shown = (await agent.handleText(S, "예약 현황")).messages;
     const surfaceId = surfaceIdOf(shown);
 
@@ -193,7 +196,7 @@ describe("list_bookings 도구 (월간 달력)", () => {
   });
 
   it("달력이 아닌 surface나 surface 없이 온 달 이동은 안내 카드로 막는다", async () => {
-    const agent = new BookingAgent(scripted().model, seeded());
+    const agent = new BookingAgent(scripted().model, seeded(), NOW);
     for (const surfaceId of [undefined, "results-3"]) {
       const messages = await agent.handleAction(S, { name: Actions.month, surfaceId, context: { month: "2027-01" } });
       expect(render(messages)).toEqual(["message"]);
@@ -202,7 +205,7 @@ describe("list_bookings 도구 (월간 달력)", () => {
   });
 
   it("잘못된 달은 안내 카드로 막고 기록에 남기지 않는다", async () => {
-    const agent = new BookingAgent(scripted().model, seeded());
+    const agent = new BookingAgent(scripted().model, seeded(), NOW);
     const messages = await agent.handleAction(S, { name: Actions.month, surfaceId: "calendar-1", context: { month: "2027-13" } });
     expect(render(messages)).toEqual(["message"]);
     expect(agent.transcript(S)).toEqual([]);
@@ -214,7 +217,7 @@ describe("버튼 액션", () => {
 
   it("폼 제출 → 결과 → 선택 → 확정 → 같은 시간에는 그 방이 빠진다", async () => {
     const rooms = new RoomService();
-    const agent = new BookingAgent(noModel, rooms);
+    const agent = new BookingAgent(noModel, rooms, NOW);
 
     const results = await agent.handleAction(S, {
       name: Actions.search,
@@ -238,7 +241,7 @@ describe("버튼 액션", () => {
 
   it("이미 잡힌 방을 확정하면 실패를 알리고 남은 방을 다시 보여준다", async () => {
     const rooms = new RoomService(undefined, [{ id: "X", roomId: "A", date: "2026-12-09", start: "10:00", end: "11:00" }]);
-    const agent = new BookingAgent(noModel, rooms);
+    const agent = new BookingAgent(noModel, rooms, NOW);
     const msgs = await agent.handleAction(S, {
       name: Actions.confirm,
       context: { roomId: "A", date: "2026-12-09", start: "10:30", end: "11:00", attendees: 2 },
@@ -247,9 +250,44 @@ describe("버튼 액션", () => {
   });
 
   it("조작된 액션 context는 거부하고 기록에 남기지 않는다", async () => {
-    const agent = new BookingAgent(noModel, new RoomService());
+    const agent = new BookingAgent(noModel, new RoomService(), NOW);
     const msgs = await agent.handleAction(S, { name: Actions.confirm, context: { roomId: "A", date: "어제" } });
     expect(JSON.stringify(msgs)).toContain("잘못된 요청");
     expect(agent.transcript(S)).toEqual([]);
+  });
+});
+
+describe("지난 날짜·시간", () => {
+  const noModel = scripted().model;
+
+  it("지난 시작 시간이면 사유와 함께 폼을 그리고, 폼에 서울 기준 지금 시각을 넘긴다", async () => {
+    const { model } = scripted(search({ date: "2026-12-08", startTime: "10:00", attendees: 4 }));
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "오늘 10시 4명");
+    expect(render(result.messages)).toEqual(["form"]);
+    expect(rootOf(result.messages)).toMatchObject({ title: "이미 지난 시간이에요. 지금 이후로 골라 주세요.", min: "2026-12-08T12:00" });
+  });
+
+  it("지금 시각에 시작하는 예약은 받는다", async () => {
+    const { model } = scripted(search({ date: "2026-12-08", startTime: "12:00", attendees: 4 }));
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "오늘 12시 4명");
+    expect(render(result.messages)).toEqual(["results"]);
+  });
+
+  it("폼으로 지난 날짜를 보내면 결과 대신 폼을 그린다", async () => {
+    const agent = new BookingAgent(noModel, new RoomService(), NOW);
+    const messages = await agent.handleAction(S, { name: Actions.search, context: { datetime: "2026-12-07T15:00", attendees: "4", duration: "60" } });
+    expect(render(messages)).toEqual(["form"]);
+    expect(rootOf(messages).title).toBe("이미 지난 시간이에요. 지금 이후로 골라 주세요.");
+  });
+
+  it("지난 시간의 예약 확정은 거절하고 예약을 만들지 않는다", async () => {
+    const rooms = new RoomService();
+    const agent = new BookingAgent(noModel, rooms, NOW);
+    const messages = await agent.handleAction(S, {
+      name: Actions.confirm,
+      context: { roomId: "A", date: "2026-12-08", start: "11:00", end: "11:30", attendees: 2 },
+    });
+    expect(render(messages)).toEqual(["form"]);
+    expect(rooms.findAvailable({ date: "2026-12-08", start: "11:00", end: "11:30", attendees: 2 }).map((r) => r.id)).toContain("A");
   });
 });

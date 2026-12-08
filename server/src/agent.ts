@@ -3,7 +3,7 @@ import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { z } from "zod";
 import { addMinutes, checkHours, type Criteria, type RoomService } from "./domain/rooms.js";
 import type { ChatModel, ToolCall, TranscriptEntry } from "./llm/chat.js";
-import { todayInSeoul } from "./time.js";
+import { nowInSeoul, todayInSeoul } from "./time.js";
 import { Actions, bookingCalendar, calendarUpdate, confirmCard, doneCard, messageCard, searchForm, searchResults, type FormValues } from "./ui/templates.js";
 
 const DEFAULT_DURATION = 60;
@@ -54,6 +54,8 @@ type SearchInput = z.infer<typeof SearchInputSchema>;
 const ListInputSchema = z.object({ date: z.string().nullable() });
 const MonthActionSchema = z.object({ month: z.string().regex(MONTH) });
 const CALENDAR_SURFACE = /^calendar-\d+$/;
+
+const PAST = "이미 지난 시간이에요. 지금 이후로 골라 주세요.";
 
 const EMPTY_SEARCH: SearchInput = { date: null, startTime: null, durationMinutes: null, attendees: null };
 
@@ -126,7 +128,7 @@ export class BookingAgent {
         const form = FormSchema.safeParse(action.context);
         if (!form.success) {
           return {
-            messages: searchForm("입력값을 확인해 주세요. 모든 칸을 채워야 해요.", toFormValues(action.context)),
+            messages: this.form("입력값을 확인해 주세요. 모든 칸을 채워야 해요.", toFormValues(action.context)),
             summary: null,
           };
         }
@@ -150,6 +152,11 @@ export class BookingAgent {
         if (!parsed.success) return { messages: messageCard("잘못된 요청이에요. 다시 검색해 주세요."), summary: null };
         const { roomId, ...criteria } = parsed.data;
         const room = this.rooms.getRoom(roomId);
+        const problem = this.checkCriteria(criteria);
+        if (problem) {
+          // 확인 카드가 떠 있는 사이 시간이 지난 경우 등: 예약하지 않고 사유가 적힌 폼으로 돌려보낸다.
+          return { messages: this.form(problem, criteriaToForm(criteria)), summary: `${room?.name ?? roomId} 예약 거절: ${problem}` };
+        }
         const booking = this.rooms.book(roomId, criteria);
         if (!booking || !room) {
           // 그사이 다른 예약이 들어온 경우: 최신 빈 방 목록을 다시 보여준다.
@@ -192,7 +199,7 @@ export class BookingAgent {
 
     if (!date || !start || !attendees) {
       return {
-        messages: searchForm("조건을 조금만 더 알려주세요.", {
+        messages: this.form("조건을 조금만 더 알려주세요.", {
           datetime: date ? `${date}T${start ?? "09:00"}` : "",
           attendees: attendees ? String(attendees) : "",
           duration: String(duration),
@@ -204,13 +211,13 @@ export class BookingAgent {
   }
 
   private showResults(c: Criteria): Shown {
-    const problem = checkHours(c);
-    if (problem) return { messages: searchForm(problem, criteriaToForm(c)), summary: `입력 폼을 표시함: ${problem}` };
+    const problem = this.checkCriteria(c);
+    if (problem) return { messages: this.form(problem, criteriaToForm(c)), summary: `입력 폼을 표시함: ${problem}` };
 
     const available = this.rooms.findAvailable(c);
     if (available.length === 0) {
       return {
-        messages: searchForm("그 시간에는 빈 회의실이 없어요. 조건을 바꿔 보세요.", criteriaToForm(c)),
+        messages: this.form("그 시간에는 빈 회의실이 없어요. 조건을 바꿔 보세요.", criteriaToForm(c)),
         summary: `${describe(c)}에 빈 회의실이 없어 입력 폼을 표시함`,
       };
     }
@@ -225,6 +232,16 @@ export class BookingAgent {
   private list(requested: string | null): Shown {
     const date = requested && DATE.test(requested) ? requested : todayInSeoul(this.now()).date;
     return this.calendar(date.slice(0, 7), date);
+  }
+
+  /** 운영 시간과 지난 시간을 확인한다. 문제가 있으면 사유를, 없으면 null. */
+  private checkCriteria(c: Criteria): string | null {
+    return checkHours(c) ?? (`${c.date}T${c.start}` < nowInSeoul(this.now()) ? PAST : null);
+  }
+
+  /** 조건 폼. 지난 날짜·시간 버튼을 끌 수 있게 서울 기준 지금 시각을 함께 넘긴다. */
+  private form(title: string, values: FormValues): A2uiMessage[] {
+    return searchForm(title, values, nowInSeoul(this.now()));
   }
 
   private calendar(month: string, highlight: string | null): Shown {

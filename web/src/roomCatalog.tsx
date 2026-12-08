@@ -67,6 +67,7 @@ const SearchFormImpl = createComponentImplementation(SearchFormApi, ({ props }) 
     duration={props.duration ?? ""}
     open={props.open}
     close={props.close}
+    min={props.min}
     setDatetime={props.setDatetime}
     setAttendees={props.setAttendees}
     setDuration={props.setDuration}

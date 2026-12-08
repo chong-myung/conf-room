@@ -44,6 +44,7 @@ export function searchFormProps<S extends Schemas>(schemas: S): {
   duration: S["DynamicString"];
   open: S["DynamicString"];
   close: S["DynamicString"];
+  min: S["DynamicString"];
   action: S["Action"];
 } {
   return {
@@ -53,6 +54,7 @@ export function searchFormProps<S extends Schemas>(schemas: S): {
     duration: schemas.DynamicString, // 분
     open: schemas.DynamicString, // 운영 시작 HH:MM
     close: schemas.DynamicString, // 운영 끝 HH:MM
+    min: schemas.DynamicString, // 서울 기준 지금 YYYY-MM-DDTHH:MM. 이보다 이른 시작은 고를 수 없다.
     action: schemas.Action,
   };
 }
