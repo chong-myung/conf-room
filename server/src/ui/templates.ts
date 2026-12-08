@@ -66,7 +66,7 @@ export interface FormValues {
  * 조건 입력 폼 (전용 컴포넌트 하나). 입력값은 데이터 모델(/datetime 등)에 양방향 바인딩되고,
  * [빈 회의실 찾기]를 누르면 그 값이 액션 context에 담겨 서버로 간다.
  */
-export function searchForm(title: string, values: FormValues): A2uiMessage[] {
+export function searchForm(title: string, values: FormValues, min: string): A2uiMessage[] {
   return surface(
     "form",
     [
@@ -79,6 +79,7 @@ export function searchForm(title: string, values: FormValues): A2uiMessage[] {
         duration: { path: "/duration" },
         open: OPEN,
         close: CLOSE,
+        min,
         action: {
           event: {
             name: Actions.search,
