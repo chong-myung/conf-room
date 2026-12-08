@@ -234,9 +234,9 @@ export class BookingAgent {
     return this.calendar(date.slice(0, 7), date);
   }
 
-  /** 운영 시간과 지난 시간을 확인한다. 문제가 있으면 사유를, 없으면 null. */
+  /** 지난 시간과 운영 시간을 확인한다. 문제가 있으면 사유를, 없으면 null. 폼 안내와 같은 순서로 지난 시간을 먼저 본다. */
   private checkCriteria(c: Criteria): string | null {
-    return checkHours(c) ?? (`${c.date}T${c.start}` < nowInSeoul(this.now()) ? PAST : null);
+    return `${c.date}T${c.start}` < nowInSeoul(this.now()) ? PAST : checkHours(c);
   }
 
   /** 조건 폼. 지난 날짜·시간 버튼을 끌 수 있게 서울 기준 지금 시각을 함께 넘긴다. */

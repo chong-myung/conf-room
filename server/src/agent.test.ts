@@ -267,6 +267,12 @@ describe("지난 날짜·시간", () => {
     expect(rootOf(result.messages)).toMatchObject({ title: "이미 지난 시간이에요. 지금 이후로 골라 주세요.", min: "2026-12-08T12:00" });
   });
 
+  it("지났으면서 운영 시간 밖이어도 지난 시간 사유를 먼저 보인다 (폼 안내와 같은 순서)", async () => {
+    const { model } = scripted(search({ date: "2026-12-08", startTime: "08:00", attendees: 4 }));
+    const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "오늘 8시 4명");
+    expect(rootOf(result.messages).title).toBe("이미 지난 시간이에요. 지금 이후로 골라 주세요.");
+  });
+
   it("지금 시각에 시작하는 예약은 받는다", async () => {
     const { model } = scripted(search({ date: "2026-12-08", startTime: "12:00", attendees: 4 }));
     const result = await new BookingAgent(model, new RoomService(), NOW).handleText(S, "오늘 12시 4명");
