@@ -18,6 +18,21 @@ form button:disabled { background: #9ca3af; cursor: default; }
 .room-option .room-name { font-weight: 600; }
 .room-option .room-meta { color: #6b7280; font-size: 13px; margin-top: 2px; }
 .room-option button { padding: 6px 14px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; }
+.room-list, .search-form { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; }
+.room-list h4, .search-form h4 { margin: 0 0 10px; font-size: 16px; }
+.room-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.search-form { display: flex; flex-direction: column; gap: 12px; }
+.search-form .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #374151; }
+.search-form input { padding: 6px 8px; font-size: 14px; border: 1px solid #ccc; border-radius: 8px; }
+.search-form .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.search-form .chips button, .search-form .stepper button { padding: 5px 10px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; cursor: pointer; }
+.search-form .chips button[aria-pressed="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.search-form button:disabled { opacity: 0.4; cursor: default; }
+.search-form .chips button[aria-pressed="true"]:disabled { opacity: 0.6; background: #dc2626; border-color: #dc2626; }
+.search-form .stepper { display: flex; align-items: center; gap: 6px; }
+.search-form .stepper input { width: 64px; text-align: center; }
+.search-form .field-hint { margin: 0; color: #dc2626; font-size: 13px; }
+.search-form button.primary { align-self: flex-start; padding: 8px 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 15px; cursor: pointer; }
 .calendar { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; }
 .calendar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .calendar-header h4 { margin: 0; font-size: 16px; }

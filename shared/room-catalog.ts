@@ -7,21 +7,52 @@
 /** 우리 카탈로그의 ID. 서버의 createSurface가 이 값을 보내고, 웹은 이 ID로 카탈로그를 고른다. */
 export const ROOM_CATALOG_ID = "https://a2ui-room-booking.example/v0_9/catalog.json";
 
-/** 빈 회의실 결과의 한 줄: 이름, 층, 정원, 예약하기 버튼. */
-export const ROOM_OPTION = "RoomOption";
+type Schemas = { DynamicString: unknown; DynamicValue: unknown; Action: unknown };
 
-type Schemas = { DynamicString: unknown; DynamicNumber: unknown; Action: unknown };
+/** 빈 회의실 결과 목록: 제목과 회의실 줄들. 줄의 [예약하기]는 selected에 그 방 ID를 써 넣고 action을 보낸다. */
+export const ROOM_LIST = "RoomList";
 
-export function roomOptionProps<S extends Schemas>(schemas: S): {
-  name: S["DynamicString"];
-  floor: S["DynamicString"];
-  capacity: S["DynamicNumber"];
+/** 목록의 rooms 데이터 한 건. */
+export interface RoomSummary {
+  id: string;
+  name: string;
+  floor: string;
+  capacity: number;
+}
+
+export function roomListProps<S extends Schemas>(schemas: S): {
+  title: S["DynamicString"];
+  rooms: S["DynamicValue"];
+  selected: S["DynamicString"];
   action: S["Action"];
 } {
   return {
-    name: schemas.DynamicString,
-    floor: schemas.DynamicString,
-    capacity: schemas.DynamicNumber,
+    title: schemas.DynamicString,
+    rooms: schemas.DynamicValue, // RoomSummary[]
+    selected: schemas.DynamicString, // 누른 줄의 방 ID. action의 context가 이 경로를 읽는다.
+    action: schemas.Action,
+  };
+}
+
+/** 예약 조건 폼: 날짜, 운영 시간 안의 시작 시간 버튼, 인원 스테퍼, 회의 시간 칩. 값은 데이터 모델에 양방향으로 묶인다. */
+export const SEARCH_FORM = "SearchForm";
+
+export function searchFormProps<S extends Schemas>(schemas: S): {
+  title: S["DynamicString"];
+  datetime: S["DynamicString"];
+  attendees: S["DynamicString"];
+  duration: S["DynamicString"];
+  open: S["DynamicString"];
+  close: S["DynamicString"];
+  action: S["Action"];
+} {
+  return {
+    title: schemas.DynamicString,
+    datetime: schemas.DynamicString, // "YYYY-MM-DDTHH:MM" 또는 ""
+    attendees: schemas.DynamicString,
+    duration: schemas.DynamicString, // 분
+    open: schemas.DynamicString, // 운영 시작 HH:MM
+    close: schemas.DynamicString, // 운영 끝 HH:MM
     action: schemas.Action,
   };
 }
@@ -40,9 +71,7 @@ export interface CalendarBooking {
   capacity: number;
 }
 
-type CalendarSchemas = Schemas & { DynamicValue: unknown };
-
-export function bookingCalendarProps<S extends CalendarSchemas>(schemas: S): {
+export function bookingCalendarProps<S extends Schemas>(schemas: S): {
   month: S["DynamicString"];
   highlight: S["DynamicValue"];
   bookings: S["DynamicValue"];

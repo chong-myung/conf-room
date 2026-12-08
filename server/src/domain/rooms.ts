@@ -30,8 +30,8 @@ export const ROOMS: Room[] = [
   { id: "D", name: "대회의실", capacity: 20, floor: "5층" },
 ];
 
-const OPEN = "09:00";
-const CLOSE = "18:00";
+export const OPEN = "09:00";
+export const CLOSE = "18:00";
 
 export function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);

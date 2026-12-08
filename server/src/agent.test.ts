@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MessageProcessor } from "@a2ui/web_core";
 import { Catalog, CommonSchemas } from "@a2ui/web_core/v0_9";
 import { basicCatalog } from "@a2ui/web_core/v0_9/basic_catalog";
-import { BOOKING_CALENDAR, ROOM_CATALOG_ID, ROOM_OPTION, bookingCalendarProps, roomOptionProps } from "../../shared/room-catalog.js";
+import { BOOKING_CALENDAR, ROOM_CATALOG_ID, ROOM_LIST, SEARCH_FORM, bookingCalendarProps, roomListProps, searchFormProps } from "../../shared/room-catalog.js";
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { BookingAgent, type ClientAction } from "./agent.js";
 import { RoomService } from "./domain/rooms.js";
@@ -15,7 +15,8 @@ const roomCatalog = new Catalog(
   "0.9",
   [
     ...basicCatalog.components.values(),
-    { name: ROOM_OPTION, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(roomOptionProps(CommonSchemas)) },
+    { name: ROOM_LIST, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(roomListProps(CommonSchemas)) },
+    { name: SEARCH_FORM, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(searchFormProps(CommonSchemas)) },
     { name: BOOKING_CALENDAR, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(bookingCalendarProps(CommonSchemas)) },
   ],
   [...basicCatalog.functions.values()],
@@ -221,7 +222,7 @@ describe("버튼 액션", () => {
     });
     expect(render(results)).toEqual(["results"]);
 
-    // 목록 행의 roomId는 데이터 바인딩이라, 클라이언트가 채워 보내는 값을 흉내 낸다.
+    // 목록의 roomId는 데이터 바인딩(/selected)이라, 클라이언트가 채워 보내는 값을 흉내 낸다.
     const select: ClientAction = { name: Actions.select, context: { ...actionContext(results, Actions.select), roomId: "A" } };
     const confirm = await agent.handleAction(S, select);
     expect(render(confirm)).toEqual(["confirm"]);
