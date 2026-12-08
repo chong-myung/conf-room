@@ -1,0 +1,22 @@
+# 의존성과 빌드 결과
+node_modules/
+dist/
+dist-ssr/
+
+# 비밀 값 (Claude API 키 등). 예시 파일만 올린다.
+.env
+.env.*
+!.env.example
+
+# 로그
+logs/
+*.log
+npm-debug.log*
+
+# 개인 설정과 편집기
+.claude/settings.local.json
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+*.local

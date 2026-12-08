@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Malgun Gothic", sans-serif; background: #f4f5f7; }
+.app { max-width: 720px; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
+header { padding: 16px; font-weight: 600; font-size: 18px; border-bottom: 1px solid #ddd; background: #fff; }
+main { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.hint { color: #888; text-align: center; margin-top: 40px; }
+.bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; white-space: pre-wrap; }
+.bubble.user { align-self: flex-end; background: #2563eb; color: #fff; }
+.bubble.assistant { align-self: flex-start; background: #fff; border: 1px solid #e5e7eb; }
+.bubble.error { align-self: flex-start; background: #fee2e2; color: #991b1b; }
+.bubble.pending { align-self: flex-start; color: #888; }
+.agent { align-self: stretch; }
+form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #ddd; background: #fff; }
+form input { flex: 1; padding: 10px 12px; font-size: 15px; border: 1px solid #ccc; border-radius: 8px; }
+form button { padding: 10px 18px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 15px; cursor: pointer; }
+form button:disabled { background: #9ca3af; cursor: default; }
+.room-option { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+.room-option .room-name { font-weight: 600; }
+.room-option .room-meta { color: #6b7280; font-size: 13px; margin-top: 2px; }
+.room-option button { padding: 6px 14px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; }
+.calendar { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; }
+.calendar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.calendar-header h4 { margin: 0; font-size: 16px; }
+.calendar-header button { border: 1px solid #e5e7eb; background: #fff; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calendar-weekday { text-align: center; font-size: 12px; color: #6b7280; padding: 2px 0; }
+.calendar-cell { min-height: 72px; border: 1px solid #f1f5f9; border-radius: 6px; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.calendar-cell.blank { border: 0; }
+.calendar-cell.highlight { border-color: #2563eb; background: #eff6ff; }
+.calendar-day { font-size: 12px; color: #374151; }
+.calendar-booking { font-size: 11px; text-align: left; border: 0; border-radius: 4px; padding: 2px 4px; background: #dbeafe; color: #1e3a8a; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calendar-booking.selected { background: #2563eb; color: #fff; }
+.calendar-detail { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 10px; }
+.calendar-detail-header { display: flex; justify-content: space-between; align-items: center; }
+.calendar-detail-header button { border: 1px solid #e5e7eb; background: #fff; border-radius: 8px; padding: 2px 10px; cursor: pointer; }
+.calendar-detail dl { display: grid; grid-template-columns: 60px 1fr; gap: 4px 8px; margin: 8px 0 0; }
+.calendar-detail dt { color: #6b7280; }
+.calendar-detail dd { margin: 0; }

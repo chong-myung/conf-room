@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "team-harness": {
+      "source": {
+        "source": "github",
+        "repo": "chong-myung/team-harness"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "team-harness@team-harness": true
+  }
+}
