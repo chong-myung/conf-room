@@ -59,7 +59,7 @@ export function searchFormProps<S extends Schemas>(schemas: S): {
   };
 }
 
-/** 월간 예약 달력. 날짜 칸에 그날 예약을 보여 주고, 예약을 누르면 달력 안에서 상세를 연다. */
+/** 월간 예약 달력. 날짜 칸에 그날 예약을 보여 주고, 예약을 누르면 달력 안에서 상세를 연다. 상세에서 예약을 취소할 수 있다. */
 export const BOOKING_CALENDAR = "BookingCalendar";
 
 /** 달력의 bookings 데이터 한 건. 상세 패널에 쓸 정보까지 함께 보낸다. */
@@ -77,14 +77,20 @@ export function bookingCalendarProps<S extends Schemas>(schemas: S): {
   month: S["DynamicString"];
   highlight: S["DynamicValue"];
   bookings: S["DynamicValue"];
+  now: S["DynamicString"];
+  canceling: S["DynamicString"];
   onPrev: S["Action"];
   onNext: S["Action"];
+  onCancel: S["Action"];
 } {
   return {
     month: schemas.DynamicString, // YYYY-MM
     highlight: schemas.DynamicValue, // 강조할 날짜 YYYY-MM-DD, 없으면 null
     bookings: schemas.DynamicValue, // CalendarBooking[]
+    now: schemas.DynamicString, // 서울 기준 지금 YYYY-MM-DDTHH:MM. 이보다 일찍 시작한 예약은 취소할 수 없다.
+    canceling: schemas.DynamicString, // 취소를 확정한 예약 ID. onCancel의 context가 이 경로를 읽는다.
     onPrev: schemas.Action,
     onNext: schemas.Action,
+    onCancel: schemas.Action,
   };
 }

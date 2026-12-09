@@ -297,3 +297,96 @@ describe("지난 날짜·시간", () => {
     expect(rooms.findAvailable({ date: "2026-12-08", start: "11:00", end: "11:30", attendees: 2 }).map((r) => r.id)).toContain("A");
   });
 });
+
+describe("확정된 예약 취소 (달력 상세)", () => {
+  // NOW = 서울 2026-12-08 12:00. BK-1은 이미 지났고 BK-2, BK-3은 앞으로의 예약이다.
+  const seeded = () =>
+    new RoomService(undefined, [
+      { id: "BK-1", roomId: "A", date: "2026-12-08", start: "10:00", end: "11:00" },
+      { id: "BK-2", roomId: "C", date: "2026-12-08", start: "14:00", end: "15:00" },
+      { id: "BK-3", roomId: "B", date: "2026-12-31", start: "10:00", end: "11:00" },
+    ]);
+
+  /** 달력을 그리고, 클라이언트가 /canceling에 예약 ID를 써 넣고 보내는 취소 액션을 흉내 낸다. */
+  async function showThenCancel(agent: BookingAgent, bookingId: string) {
+    const shown = (await agent.handleText(S, "예약 현황")).messages;
+    const surfaceId = surfaceIdOf(shown);
+    const data = dataOf(shown);
+    const update = await agent.handleAction(S, {
+      name: Actions.cancelBooking,
+      surfaceId,
+      context: { bookingId, month: data.month, highlight: data.highlight },
+    });
+    return { shown, surfaceId, update };
+  }
+
+  it("달력은 지금 시각과 비어 있는 취소 대상을 받고, 취소 액션은 그 값과 보던 달을 읽는다", async () => {
+    const { model } = scripted(tool("list_bookings", { date: "2026-12-08" }));
+    const shown = (await new BookingAgent(model, seeded(), NOW).handleText(S, "예약 현황")).messages;
+    expect(dataOf(shown)).toMatchObject({ now: "2026-12-08T12:00", canceling: "" });
+    expect(rootOf(shown).onCancel.event).toEqual({
+      name: Actions.cancelBooking,
+      context: { bookingId: { path: "/canceling" }, month: { path: "/month" }, highlight: { path: "/highlight" } },
+    });
+  });
+
+  it("앞으로의 예약을 취소하면 그 달력이 제자리에서 갱신되고, 다시 조회해도 나오지 않는다", async () => {
+    const { model } = scripted(tool("list_bookings", { date: "2026-12-08" }), tool("list_bookings", { date: "2026-12-08" }));
+    const rooms = seeded();
+    const agent = new BookingAgent(model, rooms, NOW);
+    const { shown, surfaceId, update } = await showThenCancel(agent, "BK-2");
+
+    // 같은 클라이언트가 두 응답을 차례로 처리한 상태: 그 달력은 갱신되고 안내 카드가 하나 붙는다.
+    const processor = new MessageProcessor([roomCatalog]);
+    expect(processor.processMessagesWithErrors([...shown, ...update])).toEqual([]);
+    expect([...processor.getSurfaces().keys()].map((id) => id.split("-")[0])).toEqual(["calendar", "message"]);
+    expect(update[0]).toMatchObject({ updateDataModel: { surfaceId, path: "/", value: { month: "2026-12", highlight: "2026-12-08" } } });
+    expect(dataOf(update).bookings.map((b: any) => b.id)).toEqual(["BK-1", "BK-3"]);
+    expect(JSON.stringify(update)).toContain("예약을 취소했어요 (BK-2)");
+
+    // 읽기만 하는 두 번째 경로: 다시 조회한 달력에도 없고, 그 시간에 방이 다시 비었다.
+    const again = await agent.handleText(S, "예약 현황 다시");
+    expect(dataOf(again.messages).bookings.map((b: any) => b.id)).toEqual(["BK-1", "BK-3"]);
+    expect(rooms.findAvailable({ date: "2026-12-08", start: "14:00", end: "15:00", attendees: 8 }).map((r) => r.id)).toContain("C");
+    expect(agent.transcript(S).find((e) => e.role === "note")).toMatchObject({ text: expect.stringContaining("BK-2) 예약을 취소함") });
+  });
+
+  it("이미 시작했거나 지난 예약은 취소하지 않고 사유를 알린다", async () => {
+    const { model } = scripted(tool("list_bookings", { date: "2026-12-08" }));
+    const rooms = seeded();
+    const { update } = await showThenCancel(new BookingAgent(model, rooms, NOW), "BK-1");
+    expect(JSON.stringify(update)).toContain("이미 시작했거나 지난 예약은 취소할 수 없어요.");
+    expect(rooms.getBooking("BK-1")).toBeDefined();
+    expect(dataOf(update).bookings.map((b: any) => b.id)).toEqual(["BK-1", "BK-2", "BK-3"]);
+  });
+
+  it("지금 시각에 시작하는 예약은 아직 취소할 수 있다 (예약할 때와 같은 기준)", async () => {
+    const { model } = scripted(tool("list_bookings", { date: "2026-12-08" }));
+    const rooms = new RoomService(undefined, [{ id: "BK-9", roomId: "A", date: "2026-12-08", start: "12:00", end: "13:00" }]);
+    await showThenCancel(new BookingAgent(model, rooms, NOW), "BK-9");
+    expect(rooms.getBooking("BK-9")).toBeUndefined();
+  });
+
+  it("이미 취소된 예약을 다시 취소하면 알리고 최신 달력으로 갱신한다", async () => {
+    const { model } = scripted(tool("list_bookings", { date: "2026-12-08" }));
+    const rooms = seeded();
+    rooms.cancel("BK-3"); // 달력을 띄운 뒤 다른 탭에서 지운 경우
+    const { update } = await showThenCancel(new BookingAgent(model, rooms, NOW), "BK-3");
+    expect(JSON.stringify(update)).toContain("이미 취소되었거나 없는 예약이에요.");
+    expect(dataOf(update).bookings.map((b: any) => b.id)).toEqual(["BK-1", "BK-2"]);
+  });
+
+  it("달력이 아닌 surface나 잘못된 context의 취소는 안내 카드로 막고 기록에 남기지 않는다", async () => {
+    const rooms = seeded();
+    const agent = new BookingAgent(scripted().model, rooms, NOW);
+    const bad: ClientAction[] = [
+      { name: Actions.cancelBooking, context: { bookingId: "BK-2", month: "2026-12", highlight: null } },
+      { name: Actions.cancelBooking, surfaceId: "results-3", context: { bookingId: "BK-2", month: "2026-12", highlight: null } },
+      { name: Actions.cancelBooking, surfaceId: "calendar-1", context: { bookingId: "", month: "2026-12", highlight: null } },
+      { name: Actions.cancelBooking, surfaceId: "calendar-1", context: { bookingId: "BK-2", month: "2026-13", highlight: null } },
+    ];
+    for (const action of bad) expect(render(await agent.handleAction(S, action))).toEqual(["message"]);
+    expect(rooms.getBooking("BK-2")).toBeDefined();
+    expect(agent.transcript(S)).toEqual([]);
+  });
+});

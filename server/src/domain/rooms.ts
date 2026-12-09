@@ -91,6 +91,17 @@ export class RoomService {
     return booking;
   }
 
+  getBooking(id: string): Booking | undefined {
+    return this.bookings.find((b) => b.id === id);
+  }
+
+  /** 예약을 지운다. 지운 예약을, 없으면 null을 돌려준다. */
+  cancel(id: string): Booking | null {
+    const index = this.bookings.findIndex((b) => b.id === id);
+    if (index < 0) return null;
+    return this.bookings.splice(index, 1)[0];
+  }
+
   private isFree(roomId: string, c: Criteria): boolean {
     return !this.bookings.some(
       (b) =>

@@ -87,8 +87,14 @@ const BookingCalendarImpl = createComponentImplementation(BookingCalendarApi, ({
     month={props.month}
     highlight={typeof props.highlight === "string" ? props.highlight : null}
     bookings={Array.isArray(props.bookings) ? (props.bookings as CalendarBooking[]) : []}
+    now={props.now ?? ""}
     onPrev={() => void props.onPrev()}
     onNext={() => void props.onNext()}
+    onCancel={(bookingId) => {
+      // 액션의 context가 /canceling을 읽으므로 예약 ID를 먼저 써 넣는다 (RoomList의 selected와 같은 방식).
+      props.setCanceling(bookingId);
+      void props.onCancel();
+    }}
   />
 ));
 

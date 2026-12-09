@@ -3,7 +3,7 @@ import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { z } from "zod";
 import { addMinutes, checkHours, type Criteria, type RoomService } from "./domain/rooms.js";
 import type { ChatModel, ToolCall, TranscriptEntry } from "./llm/chat.js";
-import { nowInSeoul, todayInSeoul } from "./time.js";
+import { formatDate, nowInSeoul, todayInSeoul } from "./time.js";
 import { Actions, bookingCalendar, calendarUpdate, confirmCard, doneCard, messageCard, searchForm, searchResults, type FormValues } from "./ui/templates.js";
 
 const DEFAULT_DURATION = 60;
@@ -53,6 +53,11 @@ const SearchInputSchema = z.object({
 type SearchInput = z.infer<typeof SearchInputSchema>;
 const ListInputSchema = z.object({ date: z.string().nullable() });
 const MonthActionSchema = z.object({ month: z.string().regex(MONTH) });
+const CancelActionSchema = z.object({
+  bookingId: z.string().min(1),
+  month: z.string().regex(MONTH),
+  highlight: z.string().regex(DATE).nullable(),
+});
 const CALENDAR_SURFACE = /^calendar-\d+$/;
 
 const PAST = "이미 지난 시간이에요. 지금 이후로 골라 주세요.";
@@ -179,8 +184,23 @@ export class BookingAgent {
         }
         const { bookings, summary } = this.monthBookings(parsed.data.month);
         return {
-          messages: calendarUpdate(surfaceId, parsed.data.month, null, bookings),
+          messages: calendarUpdate(surfaceId, parsed.data.month, null, bookings, nowInSeoul(this.now())),
           summary: `달력에서 다른 달로 이동함. ${summary}`,
+        };
+      }
+      case Actions.cancelBooking: {
+        const parsed = CancelActionSchema.safeParse(action.context);
+        const surfaceId = action.surfaceId;
+        if (!parsed.success || !surfaceId || !CALENDAR_SURFACE.test(surfaceId)) {
+          return { messages: messageCard("잘못된 요청이에요. 예약 현황을 다시 물어봐 주세요."), summary: null };
+        }
+        const { bookingId, month, highlight } = parsed.data;
+        const result = this.cancelBooking(bookingId);
+        // 결과와 상관없이 그 달력을 최신 예약으로 다시 그린다 (이미 지워진 예약이면 화면에서도 사라진다).
+        const { bookings, summary } = this.monthBookings(month);
+        return {
+          messages: [...calendarUpdate(surfaceId, month, highlight, bookings, nowInSeoul(this.now())), ...messageCard(result.text)],
+          summary: `${result.summary}. ${summary}`,
         };
       }
       case Actions.cancel:
@@ -246,7 +266,20 @@ export class BookingAgent {
 
   private calendar(month: string, highlight: string | null): Shown {
     const { bookings, summary } = this.monthBookings(month);
-    return { messages: bookingCalendar(month, highlight, bookings), summary };
+    return { messages: bookingCalendar(month, highlight, bookings, nowInSeoul(this.now())), summary };
+  }
+
+  /** 확정된 예약을 취소한다. 이미 시작했거나 지난 예약은 남겨 둔다 (예약할 때와 같은 기준). */
+  private cancelBooking(id: string): { text: string; summary: string } {
+    const booking = this.rooms.getBooking(id);
+    if (!booking) return { text: "이미 취소되었거나 없는 예약이에요.", summary: `없는 예약(${id})이라 취소하지 못함` };
+    const room = this.rooms.getRoom(booking.roomId)!;
+    const label = `${room.name} ${formatDate(booking.date)} ${booking.start}~${booking.end}`;
+    if (`${booking.date}T${booking.start}` < nowInSeoul(this.now())) {
+      return { text: "이미 시작했거나 지난 예약은 취소할 수 없어요.", summary: `${label} (${id}) 취소 거절: 이미 시작했거나 지남` };
+    }
+    this.rooms.cancel(id);
+    return { text: `🗑️ 예약을 취소했어요 (${id})\n\n**${label}**`, summary: `${label} (${id}) 예약을 취소함` };
   }
 
   /** 한 달의 예약(달력 데이터)과, 대화 기록에 남길 요약. */
