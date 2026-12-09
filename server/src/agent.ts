@@ -78,12 +78,13 @@ const CancelActionSchema = z.object({
 });
 const DimensionSchema = z.enum(Object.keys(DIMENSIONS) as [keyof typeof DIMENSIONS, ...(keyof typeof DIMENSIONS)[]]);
 const MeasureSchema = z.enum(Object.keys(MEASURES) as [keyof typeof MEASURES, ...(keyof typeof MEASURES)[]]);
+// 모델이 한 칸을 잘못 채워도 나머지(사용자가 말한 행과 열)는 살린다: 틀린 칸만 null로 본다.
 const StatsInputSchema = z.object({
-  rows: DimensionSchema.nullable(),
-  cols: DimensionSchema.nullable(),
-  measure: MeasureSchema.nullable(),
-  from: z.string().regex(DATE).nullable(),
-  to: z.string().regex(DATE).nullable(),
+  rows: DimensionSchema.nullable().catch(null),
+  cols: DimensionSchema.nullable().catch(null),
+  measure: MeasureSchema.nullable().catch(null),
+  from: z.string().regex(DATE).nullable().catch(null),
+  to: z.string().regex(DATE).nullable().catch(null),
 });
 type StatsInput = z.infer<typeof StatsInputSchema>;
 const StatsQuerySchema = z.object({
@@ -164,7 +165,7 @@ export class BookingAgent {
         return this.list(input.success ? input.data.date : null);
       }
       case "booking_stats": {
-        const input = StatsInputSchema.safeParse(call.input);
+        const input = StatsInputSchema.safeParse(call.input ?? {});
         return this.stats(input.success ? input.data : { rows: null, cols: null, measure: null, from: null, to: null });
       }
       default:
@@ -311,15 +312,18 @@ export class BookingAgent {
     return this.calendar(date.slice(0, 7), date);
   }
 
-  /** 행과 열이 다 있으면 통계 표를, 빠졌으면 아는 값으로 채운 기준 고르기 폼을 보여준다. 기간은 없으면 이번 달이다. */
+  /**
+   * 행과 열이 다 있으면 통계 표를, 빠졌으면 아는 값으로 채운 기준 고르기 폼을 보여준다.
+   * 기간은 없으면 이번 달이다. 한쪽 끝만 말하면 다른 끝은 그 날짜가 든 달의 1일이나 말일이다.
+   */
   private stats(input: StatsInput): Shown {
     const month = todayInSeoul(this.now()).date.slice(0, 7);
     const values: StatsFormValues = {
       rows: input.rows ?? "",
       cols: input.cols ?? "",
       measure: input.measure ?? "count",
-      from: input.from ?? `${month}-01`,
-      to: input.to ?? lastDay(month),
+      from: input.from ?? `${(input.to ?? month).slice(0, 7)}-01`,
+      to: input.to ?? lastDay((input.from ?? month).slice(0, 7)),
     };
     const ask = (problem: string): Shown => ({ messages: statsForm(problem, values), summary: `통계 기준 고르기 폼을 표시함: ${problem}` });
     if (!input.rows || !input.cols) return ask(STATS_ASK);

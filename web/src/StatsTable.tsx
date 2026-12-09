@@ -10,9 +10,6 @@ interface Props {
   fileName: string;
 }
 
-/** 이용 시간은 0.5시간 단위라 소수가 생긴다. 소수점 둘째 자리까지만 보인다. */
-const show = (v: string | number) => (typeof v === "number" ? String(Math.round(v * 100) / 100) : v);
-
 async function download(grid: StatsGrid, fileName: string) {
   const { default: writeExcelFile } = await import("write-excel-file/browser");
   await writeExcelFile(sheet(grid)).toFile(fileName);
@@ -56,7 +53,7 @@ export function StatsTable({ title, measure, grid, fileName }: Props) {
               <tr key={i}>
                 <th scope="row">{label}</th>
                 {values.map((v, j) => (
-                  <td key={j}>{show(v)}</td>
+                  <td key={j}>{v}</td>
                 ))}
               </tr>
             ))}
@@ -69,7 +66,7 @@ export function StatsTable({ title, measure, grid, fileName }: Props) {
                     {v}
                   </th>
                 ) : (
-                  <td key={j}>{show(v)}</td>
+                  <td key={j}>{v}</td>
                 ),
               )}
             </tr>

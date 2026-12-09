@@ -17,7 +17,7 @@ import {
 } from "../../shared/room-catalog.js";
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { BookingAgent, type ClientAction } from "./agent.js";
-import { RoomService } from "./domain/rooms.js";
+import { addMinutes, RoomService } from "./domain/rooms.js";
 import type { ChatModel, ModelTurn, TranscriptEntry } from "./llm/chat.js";
 import { Actions } from "./ui/templates.js";
 
@@ -539,6 +539,31 @@ describe("이용 통계 (booking_stats)", () => {
       const shown = await agent.handleAction(S, { name: Actions.stats, context });
       expect(rootOf(shown).component).toBe(STATS_FORM);
     }
+  });
+
+  it("이용 시간은 분 단위로 더해 소수 둘째 자리까지 보낸다 (10분 6건 = 1시간, 10분 1건 = 0.17시간)", async () => {
+    const tenMinutes = (i: number) => ({ id: `BK-${i}`, roomId: "A", date: "2026-12-09", start: addMinutes("09:00", i * 10), end: addMinutes("09:00", i * 10 + 10), title: "짧은 회의", booker: "김철수" });
+    const rooms = new RoomService(undefined, [0, 1, 2, 3, 4, 5].map(tenMinutes));
+    const { model } = scripted(stats({ rows: "room", cols: "booker", measure: "hours" }), stats({ rows: "room", cols: "booker", measure: "hours", from: "2026-12-09", to: "2026-12-09" }));
+    const agent = new BookingAgent(model, rooms, NOW);
+    expect(dataOf((await agent.handleText(S, "회의실별 예약자별 이용 시간")).messages).grid).toEqual([
+      ["회의실 / 예약자", "김철수", "합계"],
+      ["회의실 A", 1, 1],
+      ["합계", 1, 1],
+    ]);
+    rooms.cancel("BK-0");
+    rooms.cancel("BK-1");
+    rooms.cancel("BK-2");
+    rooms.cancel("BK-3");
+    rooms.cancel("BK-4");
+    expect(dataOf((await agent.handleText(S, "다시")).messages).grid[1]).toEqual(["회의실 A", 0.17, 0.17]);
+  });
+
+  it("시작일만 말하면 그 달 말일까지, 모델이 한 칸을 잘못 채우면 그 칸만 버리고 말한 행과 열은 살린다", async () => {
+    const { model } = scripted(stats({ rows: "room", cols: "weekday", from: "2027-01-05" }), stats({ rows: "room", cols: "weekday", from: "12월" }));
+    const agent = new BookingAgent(model, seeded(), NOW);
+    expect(dataOf((await agent.handleText(S, "1월 5일부터")).messages).title).toBe("회의실 이용 통계 · 2027-01-05 ~ 2027-01-31 · 회의실 × 요일");
+    expect(dataOf((await agent.handleText(S, "12월")).messages).title).toBe("회의실 이용 통계 · 2026-12-01 ~ 2026-12-31 · 회의실 × 요일");
   });
 
   it("기간에 예약이 없으면 머리줄과 0인 합계 줄만 있는 표가 된다", async () => {

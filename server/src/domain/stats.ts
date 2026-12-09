@@ -59,9 +59,13 @@ function keyOf(dimension: Dimension, b: Booking, rooms: Room[]): { label: string
   }
 }
 
+/** 칸에 더할 값. 이용 시간은 소수 오차가 쌓이지 않게 분 단위 정수로 더하고 표를 만들 때 시간으로 바꾼다. */
 function valueOf(measure: Measure, b: Booking): number {
-  return measure === "count" ? 1 : (toMinutes(b.end) - toMinutes(b.start)) / 60;
+  return measure === "count" ? 1 : toMinutes(b.end) - toMinutes(b.start);
 }
+
+/** 분 → 시간, 소수 둘째 자리까지 (10분 = 0.17). 화면과 엑셀이 이 값을 그대로 쓴다. */
+const toHours = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
 
 export function bookingStats(bookings: Booking[], rooms: Room[], q: StatsQuery): StatsTable {
   const inRange = bookings.filter((b) => b.date >= q.from && b.date <= q.to);
@@ -82,12 +86,13 @@ export function bookingStats(bookings: Booking[], rooms: Room[], q: StatsQuery):
     cells[i][j] += valueOf(q.measure, b);
   }
   const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
+  const out = (n: number) => (q.measure === "hours" ? toHours(n) : n);
   return {
     rows,
     cols,
-    cells,
-    rowTotals: cells.map(sum),
-    colTotals: cols.map((_, j) => sum(cells.map((row) => row[j]))),
-    total: sum(cells.map(sum)),
+    cells: cells.map((row) => row.map(out)),
+    rowTotals: cells.map((row) => out(sum(row))),
+    colTotals: cols.map((_, j) => out(sum(cells.map((row) => row[j])))),
+    total: out(sum(cells.map(sum))),
   };
 }
