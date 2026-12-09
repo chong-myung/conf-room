@@ -1,7 +1,7 @@
 // 대화 흐름: 사용자 문장은 LLM에 보내 답변이나 도구 호출을 받고, 도구 호출과 버튼 액션은 A2UI 화면으로 만든다.
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { z } from "zod";
-import { addMinutes, checkHours, type Criteria, type RoomService } from "./domain/rooms.js";
+import { addMinutes, checkHours, type BookingInfo, type Criteria, type RoomService } from "./domain/rooms.js";
 import type { ChatModel, ToolCall, TranscriptEntry } from "./llm/chat.js";
 import { formatDate, nowInSeoul, todayInSeoul } from "./time.js";
 import { Actions, bookingCalendar, calendarUpdate, confirmCard, doneCard, messageCard, searchForm, searchResults, type FormValues } from "./ui/templates.js";
@@ -39,6 +39,10 @@ const CriteriaSchema = z.object({
   attendees: z.coerce.number().int().positive(),
 });
 const RoomActionSchema = CriteriaSchema.extend({ roomId: z.string() });
+const InfoSchema = z.object({
+  title: z.string().trim().min(1).max(50),
+  booker: z.string().trim().min(1).max(20),
+});
 const FormSchema = z.object({
   datetime: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/),
   attendees: z.coerce.number().int().positive(),
@@ -61,6 +65,7 @@ const CancelActionSchema = z.object({
 const CALENDAR_SURFACE = /^calendar-\d+$/;
 
 const PAST = "이미 지난 시간이에요. 지금 이후로 골라 주세요.";
+const NEED_INFO = "회의 제목(50자까지)과 예약자(20자까지)를 입력해 주세요.";
 
 const EMPTY_SEARCH: SearchInput = { date: null, startTime: null, durationMinutes: null, attendees: null };
 
@@ -162,7 +167,13 @@ export class BookingAgent {
           // 확인 카드가 떠 있는 사이 시간이 지난 경우 등: 예약하지 않고 사유가 적힌 폼으로 돌려보낸다.
           return { messages: this.form(problem, criteriaToForm(criteria)), summary: `${room?.name ?? roomId} 예약 거절: ${problem}` };
         }
-        const booking = this.rooms.book(roomId, criteria);
+        const info = InfoSchema.safeParse(action.context);
+        if (!info.success) {
+          // 화면의 버튼은 빈칸이면 꺼지지만 서버도 다시 본다: 적은 값을 살려 같은 확인 카드를 다시 보여준다.
+          if (!room) return { messages: messageCard("잘못된 요청이에요. 다시 검색해 주세요."), summary: null };
+          return { messages: confirmCard(criteria, room, toInfo(action.context), NEED_INFO), summary: null };
+        }
+        const booking = this.rooms.book(roomId, criteria, info.data);
         if (!booking || !room) {
           // 그사이 다른 예약이 들어온 경우: 최신 빈 방 목록을 다시 보여준다.
           const shown = this.showResults(criteria);
@@ -173,7 +184,7 @@ export class BookingAgent {
         }
         return {
           messages: doneCard(booking, room, criteria.attendees),
-          summary: `${room.name} 예약 확정 (${booking.id}, ${describe(criteria)})`,
+          summary: `${room.name} 예약 확정 (${booking.id}, ${describe(criteria)}, 제목 "${booking.title}", 예약자 ${booking.booker})`,
         };
       }
       case Actions.month: {
@@ -286,9 +297,9 @@ export class BookingAgent {
   private monthBookings(month: string) {
     const bookings = this.rooms.listBookingsInMonth(month).map((b) => {
       const room = this.rooms.getRoom(b.roomId)!;
-      return { id: b.id, date: b.date, start: b.start, end: b.end, room: room.name, floor: room.floor, capacity: room.capacity };
+      return { id: b.id, date: b.date, start: b.start, end: b.end, room: room.name, floor: room.floor, capacity: room.capacity, title: b.title, booker: b.booker };
     });
-    const detail = bookings.map((b) => `${b.date} ${b.start}~${b.end} ${b.room} (${b.id})`).join(", ");
+    const detail = bookings.map((b) => `${b.date} ${b.start}~${b.end} ${b.room} "${b.title}" 예약자 ${b.booker} (${b.id})`).join(", ");
     return { bookings, summary: `${month} 예약 달력을 표시함 (${bookings.length}건${detail ? `: ${detail}` : ""})` };
   }
 
@@ -312,6 +323,11 @@ function describe(c: Criteria): string {
 function criteriaToForm(c: Criteria): FormValues {
   const minutes = (Date.parse(`1970-01-01T${c.end}Z`) - Date.parse(`1970-01-01T${c.start}Z`)) / 60000;
   return { datetime: `${c.date}T${c.start}`, attendees: String(c.attendees), duration: String(minutes) };
+}
+
+function toInfo(ctx: Record<string, unknown>): BookingInfo {
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return { title: str(ctx.title), booker: str(ctx.booker) };
 }
 
 function toFormValues(ctx: Record<string, unknown>): FormValues {
