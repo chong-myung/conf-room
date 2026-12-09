@@ -15,6 +15,7 @@ export const Actions = {
   confirm: "confirm_booking",
   cancel: "cancel",
   month: "show_month",
+  cancelBooking: "cancel_booking",
 } as const;
 
 type Component = { id: string; component: string; [prop: string]: unknown };
@@ -124,8 +125,11 @@ export function confirmCard(c: Criteria, room: Room): A2uiMessage[] {
   ]);
 }
 
-/** 월간 예약 달력 (전용 컴포넌트 하나). 이전/다음 달 버튼은 서버에 그 달을 요청하고, 서버는 calendarUpdate로 답한다. */
-export function bookingCalendar(month: string, highlight: string | null, bookings: CalendarBooking[]): A2uiMessage[] {
+/**
+ * 월간 예약 달력 (전용 컴포넌트 하나). 이전/다음 달 버튼은 서버에 그 달을 요청하고, 서버는 calendarUpdate로 답한다.
+ * 상세의 [취소 확정]은 /canceling에 예약 ID를 써 넣고 취소 액션을 보낸다. 서버는 이것도 calendarUpdate로 답한다.
+ */
+export function bookingCalendar(month: string, highlight: string | null, bookings: CalendarBooking[], now: string): A2uiMessage[] {
   return surface(
     "calendar",
     [
@@ -137,19 +141,27 @@ export function bookingCalendar(month: string, highlight: string | null, booking
         bookings: { path: "/bookings" },
         onPrev: { event: { name: Actions.month, context: { month: { path: "/prev" } } } },
         onNext: { event: { name: Actions.month, context: { month: { path: "/next" } } } },
+        now: { path: "/now" },
+        canceling: { path: "/canceling" },
+        onCancel: {
+          event: {
+            name: Actions.cancelBooking,
+            context: { bookingId: { path: "/canceling" }, month: { path: "/month" }, highlight: { path: "/highlight" } },
+          },
+        },
       },
     ],
-    calendarData(month, highlight, bookings),
+    calendarData(month, highlight, bookings, now),
   );
 }
 
 /** 이미 그려진 달력(surfaceId)의 데이터만 바꾼다. 새 카드 없이 그 자리에서 다른 달로 바뀐다. */
-export function calendarUpdate(surfaceId: string, month: string, highlight: string | null, bookings: CalendarBooking[]): A2uiMessage[] {
-  return [{ version: VERSION, updateDataModel: { surfaceId, path: "/", value: calendarData(month, highlight, bookings) } }] as A2uiMessage[];
+export function calendarUpdate(surfaceId: string, month: string, highlight: string | null, bookings: CalendarBooking[], now: string): A2uiMessage[] {
+  return [{ version: VERSION, updateDataModel: { surfaceId, path: "/", value: calendarData(month, highlight, bookings, now) } }] as A2uiMessage[];
 }
 
-function calendarData(month: string, highlight: string | null, bookings: CalendarBooking[]) {
-  return { month, highlight, prev: shiftMonth(month, -1), next: shiftMonth(month, 1), bookings };
+function calendarData(month: string, highlight: string | null, bookings: CalendarBooking[], now: string) {
+  return { month, highlight, prev: shiftMonth(month, -1), next: shiftMonth(month, 1), bookings, now, canceling: "" };
 }
 
 /** "2026-12", +1 → "2027-01" */
