@@ -2,10 +2,22 @@ import { describe, expect, it } from "vitest";
 import { MessageProcessor } from "@a2ui/web_core";
 import { Catalog, CommonSchemas } from "@a2ui/web_core/v0_9";
 import { basicCatalog } from "@a2ui/web_core/v0_9/basic_catalog";
-import { BOOKING_CALENDAR, ROOM_CATALOG_ID, ROOM_LIST, SEARCH_FORM, bookingCalendarProps, roomListProps, searchFormProps } from "../../shared/room-catalog.js";
+import {
+  BOOKING_CALENDAR,
+  ROOM_CATALOG_ID,
+  ROOM_LIST,
+  SEARCH_FORM,
+  STATS_FORM,
+  STATS_TABLE,
+  bookingCalendarProps,
+  roomListProps,
+  searchFormProps,
+  statsFormProps,
+  statsTableProps,
+} from "../../shared/room-catalog.js";
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { BookingAgent, type ClientAction } from "./agent.js";
-import { RoomService } from "./domain/rooms.js";
+import { addMinutes, RoomService } from "./domain/rooms.js";
 import type { ChatModel, ModelTurn, TranscriptEntry } from "./llm/chat.js";
 import { Actions } from "./ui/templates.js";
 
@@ -18,6 +30,8 @@ const roomCatalog = new Catalog(
     { name: ROOM_LIST, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(roomListProps(CommonSchemas)) },
     { name: SEARCH_FORM, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(searchFormProps(CommonSchemas)) },
     { name: BOOKING_CALENDAR, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(bookingCalendarProps(CommonSchemas)) },
+    { name: STATS_FORM, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(statsFormProps(CommonSchemas)) },
+    { name: STATS_TABLE, schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(statsTableProps(CommonSchemas)) },
   ],
   [...basicCatalog.functions.values()],
   basicCatalog.themeSchema,
@@ -436,5 +450,125 @@ describe("예약 제목과 예약자", () => {
     }
     expect(rooms.listBookingsInMonth("2026-12")).toEqual([]);
     expect(agent.transcript(S)).toEqual([]);
+  });
+});
+
+describe("이용 통계 (booking_stats)", () => {
+  // 12월: 2026-12-07(월), 12-08(화), 12-10(목). 1월 예약은 이번 달 기간 밖이다.
+  const seeded = () =>
+    new RoomService(undefined, [
+      { id: "BK-1", roomId: "A", date: "2026-12-07", start: "10:00", end: "11:00", title: "주간회의", booker: "김철수" },
+      { id: "BK-2", roomId: "A", date: "2026-12-08", start: "14:00", end: "15:30", title: "리뷰", booker: "이영희" },
+      { id: "BK-3", roomId: "C", date: "2026-12-08", start: "10:00", end: "12:00", title: "기획", booker: "김철수" },
+      { id: "BK-4", roomId: "D", date: "2026-12-10", start: "09:00", end: "10:00", title: "전체회의", booker: "이영희" },
+      { id: "BK-5", roomId: "B", date: "2027-01-05", start: "09:00", end: "10:00", title: "신년", booker: "박민수" },
+    ]);
+  const stats = (input: Record<string, unknown>) => tool("booking_stats", { rows: null, cols: null, measure: null, from: null, to: null, ...input });
+
+  it("말한 행과 열로 이번 달 예약 건수를 세어 합계와 함께 표로 보여준다", async () => {
+    const { model } = scripted(stats({ rows: "room", cols: "weekday" }));
+    const agent = new BookingAgent(model, seeded(), NOW);
+    const result = await agent.handleText(S, "회의실별 요일별 이용 통계");
+
+    expect(render(result.messages)).toEqual(["stats"]);
+    const data = dataOf(result.messages);
+    expect(data.title).toBe("회의실 이용 통계 · 2026-12-01 ~ 2026-12-31 · 회의실 × 요일");
+    expect(data.measure).toBe("예약 건수");
+    expect(data.grid).toEqual([
+      ["회의실 / 요일", "월", "화", "목", "합계"],
+      ["회의실 A", 1, 1, 0, 2],
+      ["회의실 C", 0, 1, 0, 1],
+      ["대회의실", 0, 0, 1, 1],
+      ["합계", 1, 2, 1, 4],
+    ]);
+    expect(data.fileName).toBe("회의실-이용통계_2026-12-01_2026-12-31_회의실x요일.xlsx");
+    expect(agent.transcript(S).at(-1)).toMatchObject({ role: "tool_result", text: expect.stringContaining("합계 4") });
+  });
+
+  it("이용 시간을 고르면 칸에 시간 합을, 기간을 말하면 그 기간만 센다", async () => {
+    const { model } = scripted(stats({ rows: "booker", cols: "month", measure: "hours", from: "2026-12-08", to: "2027-01-31" }));
+    const result = await new BookingAgent(model, seeded(), NOW).handleText(S, "예약자별 월별 이용 시간, 12월 8일부터 1월까지");
+
+    expect(dataOf(result.messages).grid).toEqual([
+      ["예약자 / 월", "2026-12", "2027-01", "합계"],
+      ["김철수", 2, 0, 2],
+      ["박민수", 0, 1, 1],
+      ["이영희", 2.5, 0, 2.5],
+      ["합계", 4.5, 1, 5.5],
+    ]);
+  });
+
+  it("행이나 열을 말하지 않으면 아는 값을 채운 기준 고르기 폼을 보여주고, 폼에서 고른 대로 표를 그린다", async () => {
+    const { model } = scripted(stats({ rows: "floor" }));
+    const agent = new BookingAgent(model, seeded(), NOW);
+    const result = await agent.handleText(S, "층별 통계 보여줘");
+
+    expect(render(result.messages)).toEqual(["stats"]);
+    expect(rootOf(result.messages)).toMatchObject({ component: STATS_FORM, title: "통계를 어떤 기준으로 볼까요? 행과 열을 골라 주세요." });
+    const data = dataOf(result.messages);
+    expect(data).toMatchObject({ rows: "floor", cols: "", measure: "count", from: "2026-12-01", to: "2026-12-31" });
+    expect(data.dimensions.map((d: { label: string }) => d.label)).toEqual(["회의실", "층", "예약자", "날짜", "요일", "시작 시간대", "월"]);
+
+    // 폼의 [통계 보기]: context는 데이터 모델을 읽는다. 사용자가 열에 "시작 시간대"를 골랐다고 친다.
+    const shown = await agent.handleAction(S, { name: Actions.stats, context: { ...data, cols: "hour" } });
+    expect(rootOf(shown).component).toBe(STATS_TABLE);
+    expect(dataOf(shown).grid).toEqual([
+      ["층 / 시작 시간대", "09시", "10시", "14시", "합계"],
+      ["3층", 0, 1, 1, 2],
+      ["4층", 0, 1, 0, 1],
+      ["5층", 1, 0, 0, 1],
+      ["합계", 1, 2, 1, 4],
+    ]);
+  });
+
+  it("행과 열이 같거나 기간이 뒤집혔으면 표 대신 사유를 적은 폼을 다시 보여준다", async () => {
+    const { model } = scripted(stats({ rows: "room", cols: "room" }), stats({ rows: "room", cols: "date", from: "2026-12-31", to: "2026-12-01" }));
+    const agent = new BookingAgent(model, seeded(), NOW);
+
+    expect(rootOf((await agent.handleText(S, "회의실별 회의실별")).messages).title).toBe("행과 열은 서로 다른 기준으로 골라 주세요.");
+    expect(rootOf((await agent.handleText(S, "거꾸로 된 기간")).messages).title).toBe("기간의 시작일이 종료일보다 늦어요. 다시 골라 주세요.");
+  });
+
+  it("폼에서 온 값이 기준 목록에 없거나 날짜가 아니면 표를 그리지 않고 폼을 다시 보여준다", async () => {
+    const agent = new BookingAgent(scripted().model, seeded(), NOW);
+    for (const context of [
+      { rows: "room", cols: "nope", measure: "count", from: "2026-12-01", to: "2026-12-31" },
+      { rows: "room", cols: "date", measure: "count", from: "12월", to: "2026-12-31" },
+      { rows: "room", cols: "room", measure: "count", from: "2026-12-01", to: "2026-12-31" },
+    ]) {
+      const shown = await agent.handleAction(S, { name: Actions.stats, context });
+      expect(rootOf(shown).component).toBe(STATS_FORM);
+    }
+  });
+
+  it("이용 시간은 분 단위로 더해 소수 둘째 자리까지 보낸다 (10분 6건 = 1시간, 10분 1건 = 0.17시간)", async () => {
+    const tenMinutes = (i: number) => ({ id: `BK-${i}`, roomId: "A", date: "2026-12-09", start: addMinutes("09:00", i * 10), end: addMinutes("09:00", i * 10 + 10), title: "짧은 회의", booker: "김철수" });
+    const rooms = new RoomService(undefined, [0, 1, 2, 3, 4, 5].map(tenMinutes));
+    const { model } = scripted(stats({ rows: "room", cols: "booker", measure: "hours" }), stats({ rows: "room", cols: "booker", measure: "hours", from: "2026-12-09", to: "2026-12-09" }));
+    const agent = new BookingAgent(model, rooms, NOW);
+    expect(dataOf((await agent.handleText(S, "회의실별 예약자별 이용 시간")).messages).grid).toEqual([
+      ["회의실 / 예약자", "김철수", "합계"],
+      ["회의실 A", 1, 1],
+      ["합계", 1, 1],
+    ]);
+    rooms.cancel("BK-0");
+    rooms.cancel("BK-1");
+    rooms.cancel("BK-2");
+    rooms.cancel("BK-3");
+    rooms.cancel("BK-4");
+    expect(dataOf((await agent.handleText(S, "다시")).messages).grid[1]).toEqual(["회의실 A", 0.17, 0.17]);
+  });
+
+  it("시작일만 말하면 그 달 말일까지, 모델이 한 칸을 잘못 채우면 그 칸만 버리고 말한 행과 열은 살린다", async () => {
+    const { model } = scripted(stats({ rows: "room", cols: "weekday", from: "2027-01-05" }), stats({ rows: "room", cols: "weekday", from: "12월" }));
+    const agent = new BookingAgent(model, seeded(), NOW);
+    expect(dataOf((await agent.handleText(S, "1월 5일부터")).messages).title).toBe("회의실 이용 통계 · 2027-01-05 ~ 2027-01-31 · 회의실 × 요일");
+    expect(dataOf((await agent.handleText(S, "12월")).messages).title).toBe("회의실 이용 통계 · 2026-12-01 ~ 2026-12-31 · 회의실 × 요일");
+  });
+
+  it("기간에 예약이 없으면 머리줄과 0인 합계 줄만 있는 표가 된다", async () => {
+    const { model } = scripted(stats({ rows: "room", cols: "date", from: "2026-11-01", to: "2026-11-30" }));
+    const result = await new BookingAgent(model, seeded(), NOW).handleText(S, "11월 통계");
+    expect(dataOf(result.messages).grid).toEqual([["회의실 / 날짜", "합계"], ["합계", 0]]);
   });
 });

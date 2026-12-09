@@ -4,7 +4,19 @@
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { CLOSE, OPEN, type Booking, type BookingInfo, type Criteria, type Room } from "../domain/rooms.js";
 import { formatDate } from "../time.js";
-import { BOOKING_CALENDAR, ROOM_CATALOG_ID, ROOM_LIST, SEARCH_FORM, type CalendarBooking, type RoomSummary } from "../../../shared/room-catalog.js";
+import { DIMENSIONS, MEASURES, type StatsQuery, type StatsTable } from "../domain/stats.js";
+import {
+  BOOKING_CALENDAR,
+  ROOM_CATALOG_ID,
+  ROOM_LIST,
+  SEARCH_FORM,
+  STATS_FORM,
+  STATS_TABLE,
+  type CalendarBooking,
+  type RoomSummary,
+  type StatsOption,
+  type StatsGrid,
+} from "../../../shared/room-catalog.js";
 
 const VERSION = "v0.9" as const;
 
@@ -16,6 +28,7 @@ export const Actions = {
   cancel: "cancel",
   month: "show_month",
   cancelBooking: "cancel_booking",
+  stats: "show_stats",
 } as const;
 
 type Component = { id: string; component: string; [prop: string]: unknown };
@@ -198,4 +211,65 @@ function shiftMonth(month: string, delta: number): string {
 export function doneCard(booking: Booking, room: Room, attendees: number): A2uiMessage[] {
   const c: Criteria = { date: booking.date, start: booking.start, end: booking.end, attendees };
   return messageCard(`✅ 예약 완료 (${booking.id})\n\n**${room.name}** (${room.floor}) · ${describe(c)}\n\n${booking.title} · 예약자 ${booking.booker}`);
+}
+
+/** 통계 기준을 고르는 폼에 채워 둘 값. 아직 고르지 않은 기준은 "". */
+export interface StatsFormValues {
+  rows: string;
+  cols: string;
+  measure: string;
+  from: string;
+  to: string;
+}
+
+const options = (labels: Record<string, string>): StatsOption[] => Object.entries(labels).map(([value, label]) => ({ value, label }));
+
+/** 통계 기준 고르기 폼 (전용 컴포넌트 하나). [통계 보기]를 누르면 고른 값이 액션 context에 담겨 서버로 간다. */
+export function statsForm(title: string, values: StatsFormValues): A2uiMessage[] {
+  const field = (name: keyof StatsFormValues) => ({ path: `/${name}` });
+  return surface(
+    "stats-form",
+    [
+      {
+        id: "root",
+        component: STATS_FORM,
+        title,
+        dimensions: { path: "/dimensions" },
+        measures: { path: "/measures" },
+        rows: field("rows"),
+        cols: field("cols"),
+        measure: field("measure"),
+        from: field("from"),
+        to: field("to"),
+        action: {
+          event: {
+            name: Actions.stats,
+            context: { rows: field("rows"), cols: field("cols"), measure: field("measure"), from: field("from"), to: field("to") },
+          },
+        },
+      },
+    ],
+    { ...values, dimensions: options(DIMENSIONS), measures: options(MEASURES) },
+  );
+}
+
+/** 이용 통계 표 (전용 컴포넌트 하나). 예약이 없으면 머리줄과 합계 줄만 있는 표가 된다. */
+export function statsTable(q: StatsQuery, t: StatsTable): A2uiMessage[] {
+  const rowHeader = DIMENSIONS[q.rows];
+  const colHeader = DIMENSIONS[q.cols];
+  const grid: StatsGrid = [
+    [`${rowHeader} / ${colHeader}`, ...t.cols, "합계"],
+    ...t.rows.map((r, i) => [r, ...t.cells[i], t.rowTotals[i]]),
+    ["합계", ...t.colTotals, t.total],
+  ];
+  return surface(
+    "stats",
+    [{ id: "root", component: STATS_TABLE, title: { path: "/title" }, measure: { path: "/measure" }, grid: { path: "/grid" }, fileName: { path: "/fileName" } }],
+    {
+      title: `회의실 이용 통계 · ${q.from} ~ ${q.to} · ${rowHeader} × ${colHeader}`,
+      measure: MEASURES[q.measure],
+      grid,
+      fileName: `회의실-이용통계_${q.from}_${q.to}_${rowHeader}x${colHeader}.xlsx`,
+    },
+  );
 }

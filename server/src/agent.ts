@@ -2,9 +2,23 @@
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
 import { z } from "zod";
 import { addMinutes, checkHours, type BookingInfo, type Criteria, type RoomService } from "./domain/rooms.js";
+import { DIMENSIONS, MEASURES, type StatsQuery } from "./domain/stats.js";
 import type { ChatModel, ToolCall, TranscriptEntry } from "./llm/chat.js";
 import { formatDate, nowInSeoul, todayInSeoul } from "./time.js";
-import { Actions, bookingCalendar, calendarUpdate, confirmCard, doneCard, messageCard, searchForm, searchResults, type FormValues } from "./ui/templates.js";
+import {
+  Actions,
+  bookingCalendar,
+  calendarUpdate,
+  confirmCard,
+  doneCard,
+  messageCard,
+  searchForm,
+  searchResults,
+  statsForm,
+  statsTable,
+  type FormValues,
+  type StatsFormValues,
+} from "./ui/templates.js";
 
 const DEFAULT_DURATION = 60;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -62,10 +76,33 @@ const CancelActionSchema = z.object({
   month: z.string().regex(MONTH),
   highlight: z.string().regex(DATE).nullable(),
 });
+const DimensionSchema = z.enum(Object.keys(DIMENSIONS) as [keyof typeof DIMENSIONS, ...(keyof typeof DIMENSIONS)[]]);
+const MeasureSchema = z.enum(Object.keys(MEASURES) as [keyof typeof MEASURES, ...(keyof typeof MEASURES)[]]);
+// 모델이 한 칸을 잘못 채워도 나머지(사용자가 말한 행과 열)는 살린다: 틀린 칸만 null로 본다.
+const StatsInputSchema = z.object({
+  rows: DimensionSchema.nullable().catch(null),
+  cols: DimensionSchema.nullable().catch(null),
+  measure: MeasureSchema.nullable().catch(null),
+  from: z.string().regex(DATE).nullable().catch(null),
+  to: z.string().regex(DATE).nullable().catch(null),
+});
+type StatsInput = z.infer<typeof StatsInputSchema>;
+const StatsQuerySchema = z.object({
+  rows: DimensionSchema,
+  cols: DimensionSchema,
+  measure: MeasureSchema,
+  from: z.string().regex(DATE),
+  to: z.string().regex(DATE),
+});
 const CALENDAR_SURFACE = /^calendar-\d+$/;
 
 const PAST = "이미 지난 시간이에요. 지금 이후로 골라 주세요.";
 const NEED_INFO = "회의 제목(50자까지)과 예약자(20자까지)를 입력해 주세요.";
+
+const STATS_ASK = "통계를 어떤 기준으로 볼까요? 행과 열을 골라 주세요.";
+const STATS_SAME = "행과 열은 서로 다른 기준으로 골라 주세요.";
+const STATS_RANGE = "기간의 시작일이 종료일보다 늦어요. 다시 골라 주세요.";
+const STATS_BAD = "통계 기준을 다시 골라 주세요.";
 
 const EMPTY_SEARCH: SearchInput = { date: null, startTime: null, durationMinutes: null, attendees: null };
 
@@ -126,6 +163,10 @@ export class BookingAgent {
       case "list_bookings": {
         const input = ListInputSchema.safeParse(call.input);
         return this.list(input.success ? input.data.date : null);
+      }
+      case "booking_stats": {
+        const input = StatsInputSchema.safeParse(call.input ?? {});
+        return this.stats(input.success ? input.data : { rows: null, cols: null, measure: null, from: null, to: null });
       }
       default:
         return { messages: [], summary: `알 수 없는 도구라 실행하지 않음: ${call.name}` };
@@ -214,6 +255,12 @@ export class BookingAgent {
           summary: `${result.summary}. ${summary}`,
         };
       }
+      case Actions.stats: {
+        const parsed = StatsQuerySchema.safeParse(action.context);
+        if (!parsed.success) return { messages: statsForm(STATS_BAD, toStatsValues(action.context)), summary: null };
+        const shown = this.stats(parsed.data);
+        return { ...shown, summary: `통계 폼으로 다시 조회함. ${shown.summary}` };
+      }
       case Actions.cancel:
         return { messages: messageCard("예약을 취소했어요. 다른 조건으로 다시 말씀해 주세요."), summary: "확인 단계에서 예약을 취소함" };
       default:
@@ -263,6 +310,33 @@ export class BookingAgent {
   private list(requested: string | null): Shown {
     const date = requested && DATE.test(requested) ? requested : todayInSeoul(this.now()).date;
     return this.calendar(date.slice(0, 7), date);
+  }
+
+  /**
+   * 행과 열이 다 있으면 통계 표를, 빠졌으면 아는 값으로 채운 기준 고르기 폼을 보여준다.
+   * 기간은 없으면 이번 달이다. 한쪽 끝만 말하면 다른 끝은 그 날짜가 든 달의 1일이나 말일이다.
+   */
+  private stats(input: StatsInput): Shown {
+    const month = todayInSeoul(this.now()).date.slice(0, 7);
+    const values: StatsFormValues = {
+      rows: input.rows ?? "",
+      cols: input.cols ?? "",
+      measure: input.measure ?? "count",
+      from: input.from ?? `${(input.to ?? month).slice(0, 7)}-01`,
+      to: input.to ?? lastDay((input.from ?? month).slice(0, 7)),
+    };
+    const ask = (problem: string): Shown => ({ messages: statsForm(problem, values), summary: `통계 기준 고르기 폼을 표시함: ${problem}` });
+    if (!input.rows || !input.cols) return ask(STATS_ASK);
+    if (input.rows === input.cols) return ask(STATS_SAME);
+    if (values.from > values.to) return ask(STATS_RANGE);
+
+    const q: StatsQuery = { rows: input.rows, cols: input.cols, measure: input.measure ?? "count", from: values.from, to: values.to };
+    const table = this.rooms.stats(q);
+    const lines = table.rows.map((r, i) => `${r}: ${table.cols.map((c, j) => `${c} ${table.cells[i][j]}`).join(", ")}`);
+    return {
+      messages: statsTable(q, table),
+      summary: `${q.from}~${q.to} 이용 통계 표를 표시함 (행 ${DIMENSIONS[q.rows]}, 열 ${DIMENSIONS[q.cols]}, 값 ${MEASURES[q.measure]}, 합계 ${table.total}${lines.length ? `; ${lines.join(" / ")}` : ""})`,
+    };
   }
 
   /** 지난 시간과 운영 시간을 확인한다. 문제가 있으면 사유를, 없으면 null. 폼 안내와 같은 순서로 지난 시간을 먼저 본다. */
@@ -328,6 +402,17 @@ function criteriaToForm(c: Criteria): FormValues {
 function toInfo(ctx: Record<string, unknown>): BookingInfo {
   const str = (v: unknown) => (typeof v === "string" ? v : "");
   return { title: str(ctx.title), booker: str(ctx.booker) };
+}
+
+function toStatsValues(ctx: Record<string, unknown>): StatsFormValues {
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return { rows: str(ctx.rows), cols: str(ctx.cols), measure: str(ctx.measure), from: str(ctx.from), to: str(ctx.to) };
+}
+
+/** "2026-02" → "2026-02-28" */
+function lastDay(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
 }
 
 function toFormValues(ctx: Record<string, unknown>): FormValues {
