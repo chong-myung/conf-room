@@ -3,7 +3,7 @@
 - 상태: 제안
 - 날짜: 2026-12-09
 - 결정한 사람: chong-myung
-- 연결: 이슈 없음, PR 미정, 관련 ADR [booking-title-and-booker](./booking-title-and-booker.md)
+- 연결: 이슈 없음, PR #5, 관련 ADR [booking-title-and-booker](./booking-title-and-booker.md)
 
 ## 배경
 
