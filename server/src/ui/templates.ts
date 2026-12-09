@@ -2,7 +2,7 @@
 // 각 함수는 "새 surface 하나"를 만드는 메시지 3개를 돌려준다:
 //   createSurface → updateComponents(화면 구조) → updateDataModel(화면에 들어갈 데이터)
 import type { A2uiMessage } from "@a2ui/web_core/v0_9";
-import { CLOSE, OPEN, type Booking, type Criteria, type Room } from "../domain/rooms.js";
+import { CLOSE, OPEN, type Booking, type BookingInfo, type Criteria, type Room } from "../domain/rooms.js";
 import { formatDate } from "../time.js";
 import { BOOKING_CALENDAR, ROOM_CATALOG_ID, ROOM_LIST, SEARCH_FORM, type CalendarBooking, type RoomSummary } from "../../../shared/room-catalog.js";
 
@@ -112,17 +112,40 @@ export function searchResults(c: Criteria, rooms: Room[]): A2uiMessage[] {
   );
 }
 
-/** 예약 확인 화면. */
-export function confirmCard(c: Criteria, room: Room): A2uiMessage[] {
-  return surface("confirm", [
-    { id: "root", component: "Card", child: "col" },
-    { id: "col", component: "Column", children: ["title", "detail", "buttons"] },
-    { id: "title", component: "Text", text: "이대로 예약할까요?", variant: "h4" },
-    { id: "detail", component: "Text", text: `**${room.name}** (${room.floor}) · ${describe(c)}` },
-    { id: "buttons", component: "Row", children: ["confirm", "cancel"] },
-    ...button("confirm", "예약 확정", Actions.confirm, { roomId: room.id, ...c }, true),
-    ...button("cancel", "취소", Actions.cancel, {}),
-  ]);
+/** 데이터 모델의 path 값이 비어 있지 않아야 한다는 A2UI 검사. */
+function required(path: string, message: string) {
+  return { condition: { call: "required", args: { value: { path } } }, message };
+}
+
+/**
+ * 예약 확인 화면. 회의 제목과 예약자는 데이터 모델(/title, /booker)에 묶인 입력칸이고,
+ * [예약 확정]은 두 칸이 다 차야 켜지며 그 값을 액션 context에 담아 보낸다. notice는 서버가 돌려보낼 때의 안내다.
+ */
+export function confirmCard(c: Criteria, room: Room, info: BookingInfo = { title: "", booker: "" }, notice?: string): A2uiMessage[] {
+  return surface(
+    "confirm",
+    [
+      { id: "root", component: "Card", child: "col" },
+      { id: "col", component: "Column", children: ["title", "detail", ...(notice ? ["notice"] : []), "meeting-title", "booker", "buttons"] },
+      { id: "title", component: "Text", text: "이대로 예약할까요?", variant: "h4" },
+      { id: "detail", component: "Text", text: `**${room.name}** (${room.floor}) · ${describe(c)}` },
+      ...(notice ? [{ id: "notice", component: "Text", text: notice }] : []),
+      { id: "meeting-title", component: "TextField", label: "회의 제목", value: { path: "/title" }, checks: [required("/title", "회의 제목을 입력해 주세요.")] },
+      { id: "booker", component: "TextField", label: "예약자", value: { path: "/booker" }, checks: [required("/booker", "예약자를 입력해 주세요.")] },
+      { id: "buttons", component: "Row", children: ["confirm", "cancel"] },
+      {
+        id: "confirm",
+        component: "Button",
+        child: "confirm-label",
+        variant: "primary",
+        checks: [required("/title", "회의 제목을 입력해 주세요."), required("/booker", "예약자를 입력해 주세요.")],
+        action: { event: { name: Actions.confirm, context: { roomId: room.id, ...c, title: { path: "/title" }, booker: { path: "/booker" } } } },
+      },
+      { id: "confirm-label", component: "Text", text: "예약 확정" },
+      ...button("cancel", "취소", Actions.cancel, {}),
+    ],
+    { ...info },
+  );
 }
 
 /**
@@ -174,5 +197,5 @@ function shiftMonth(month: string, delta: number): string {
 /** 예약 완료 화면. */
 export function doneCard(booking: Booking, room: Room, attendees: number): A2uiMessage[] {
   const c: Criteria = { date: booking.date, start: booking.start, end: booking.end, attendees };
-  return messageCard(`✅ 예약 완료 (${booking.id})\n\n**${room.name}** (${room.floor}) · ${describe(c)}`);
+  return messageCard(`✅ 예약 완료 (${booking.id})\n\n**${room.name}** (${room.floor}) · ${describe(c)}\n\n${booking.title} · 예약자 ${booking.booker}`);
 }

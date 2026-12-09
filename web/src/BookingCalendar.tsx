@@ -94,6 +94,10 @@ export function BookingCalendar({ month, highlight, bookings, now, onPrev, onNex
             </button>
           </div>
           <dl>
+            <dt>제목</dt>
+            <dd>{selected.title}</dd>
+            <dt>예약자</dt>
+            <dd>{selected.booker}</dd>
             <dt>회의실</dt>
             <dd>
               {selected.room} ({selected.floor}) · 최대 {selected.capacity}명

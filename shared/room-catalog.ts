@@ -71,6 +71,8 @@ export interface CalendarBooking {
   room: string;
   floor: string;
   capacity: number;
+  title: string; // 회의 제목
+  booker: string; // 예약자 이름
 }
 
 export function bookingCalendarProps<S extends Schemas>(schemas: S): {

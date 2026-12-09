@@ -21,7 +21,14 @@ export interface Booking {
   date: string;
   start: string;
   end: string;
+  /** 회의 제목 */
+  title: string;
+  /** 예약한 사람의 이름. 로그인이 없어 사용자가 적은 이름 그대로다. */
+  booker: string;
 }
+
+/** 예약할 때 사용자가 적는 정보. */
+export type BookingInfo = Pick<Booking, "title" | "booker">;
 
 export const ROOMS: Room[] = [
   { id: "A", name: "회의실 A", capacity: 4, floor: "3층" },
@@ -83,10 +90,10 @@ export class RoomService {
       .sort((a, b) => a.date.localeCompare(b.date) || toMinutes(a.start) - toMinutes(b.start) || a.roomId.localeCompare(b.roomId));
   }
 
-  book(roomId: string, c: Criteria): Booking | null {
+  book(roomId: string, c: Criteria, info: BookingInfo): Booking | null {
     const room = this.getRoom(roomId);
     if (!room || room.capacity < c.attendees || checkHours(c) || !this.isFree(roomId, c)) return null;
-    const booking: Booking = { id: `BK-${this.nextId++}`, roomId, date: c.date, start: c.start, end: c.end };
+    const booking: Booking = { id: `BK-${this.nextId++}`, roomId, date: c.date, start: c.start, end: c.end, ...info };
     this.bookings.push(booking);
     return booking;
   }
