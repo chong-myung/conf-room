@@ -8,14 +8,22 @@ import {
   ROOM_CATALOG_ID,
   ROOM_LIST,
   SEARCH_FORM,
+  STATS_FORM,
+  STATS_TABLE,
   bookingCalendarProps,
   roomListProps,
   searchFormProps,
+  statsFormProps,
+  statsTableProps,
   type CalendarBooking,
   type RoomSummary,
+  type StatsOption,
+  type StatsGrid,
 } from "../../shared/room-catalog";
 import { BookingCalendar } from "./BookingCalendar";
 import { SearchForm } from "./SearchForm";
+import { StatsForm } from "./StatsForm";
+import { StatsTable } from "./StatsTable";
 
 const RoomListApi = {
   name: ROOM_LIST,
@@ -98,10 +106,50 @@ const BookingCalendarImpl = createComponentImplementation(BookingCalendarApi, ({
   />
 ));
 
+const StatsFormApi = {
+  name: STATS_FORM,
+  schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(statsFormProps(CommonSchemas)),
+};
+
+const options = (value: unknown) => (Array.isArray(value) ? (value as StatsOption[]) : []);
+
+const StatsFormImpl = createComponentImplementation(StatsFormApi, ({ props }) => (
+  <StatsForm
+    title={props.title}
+    dimensions={options(props.dimensions)}
+    measures={options(props.measures)}
+    rows={props.rows ?? ""}
+    cols={props.cols ?? ""}
+    measure={props.measure ?? ""}
+    from={props.from ?? ""}
+    to={props.to ?? ""}
+    setRows={props.setRows}
+    setCols={props.setCols}
+    setMeasure={props.setMeasure}
+    setFrom={props.setFrom}
+    setTo={props.setTo}
+    onSubmit={() => void props.action()}
+  />
+));
+
+const StatsTableApi = {
+  name: STATS_TABLE,
+  schema: CommonSchemas.ComponentCommon.omit({ id: true }).extend(statsTableProps(CommonSchemas)),
+};
+
+const StatsTableImpl = createComponentImplementation(StatsTableApi, ({ props }) => (
+  <StatsTable
+    title={props.title}
+    measure={props.measure}
+    grid={Array.isArray(props.grid) ? (props.grid as StatsGrid) : []}
+    fileName={props.fileName}
+  />
+));
+
 export const roomCatalog = new Catalog(
   ROOM_CATALOG_ID,
   "0.9",
-  [...basicCatalog.components.values(), RoomList, SearchFormImpl, BookingCalendarImpl],
+  [...basicCatalog.components.values(), RoomList, SearchFormImpl, BookingCalendarImpl, StatsFormImpl, StatsTableImpl],
   [...basicCatalog.functions.values()],
   basicCatalog.themeSchema,
 );

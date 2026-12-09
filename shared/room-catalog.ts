@@ -96,3 +96,59 @@ export function bookingCalendarProps<S extends Schemas>(schemas: S): {
     onCancel: schemas.Action,
   };
 }
+
+/** 통계 기준 고르기 폼: 행 기준, 열 기준, 값, 기간. 값은 데이터 모델에 양방향으로 묶인다. */
+export const STATS_FORM = "StatsForm";
+
+/** 고를 수 있는 기준이나 값 하나. value는 서버가 정한 ID, label은 화면에 보일 이름이다. */
+export interface StatsOption {
+  value: string;
+  label: string;
+}
+
+export function statsFormProps<S extends Schemas>(schemas: S): {
+  title: S["DynamicString"];
+  dimensions: S["DynamicValue"];
+  measures: S["DynamicValue"];
+  rows: S["DynamicString"];
+  cols: S["DynamicString"];
+  measure: S["DynamicString"];
+  from: S["DynamicString"];
+  to: S["DynamicString"];
+  action: S["Action"];
+} {
+  return {
+    title: schemas.DynamicString,
+    dimensions: schemas.DynamicValue, // StatsOption[]: 행과 열로 고를 수 있는 기준
+    measures: schemas.DynamicValue, // StatsOption[]: 칸에 넣을 값
+    rows: schemas.DynamicString, // 고른 행 기준 ID 또는 ""
+    cols: schemas.DynamicString, // 고른 열 기준 ID 또는 ""
+    measure: schemas.DynamicString,
+    from: schemas.DynamicString, // YYYY-MM-DD
+    to: schemas.DynamicString, // YYYY-MM-DD
+    action: schemas.Action,
+  };
+}
+
+/** 이용 통계 표: 행 × 열의 값과 합계. [엑셀 다운로드]는 서버를 거치지 않고 화면의 표를 그대로 .xlsx로 받는다. */
+export const STATS_TABLE = "StatsTable";
+
+/**
+ * 통계 표 그대로의 2차원 배열. 화면 표와 엑셀 시트가 같은 배열을 쓴다.
+ * 첫 줄은 머리줄("행 기준 / 열 기준", 열 이름들, "합계"), 가운데 줄은 [행 이름, 값들, 행 합계], 마지막 줄은 ["합계", 열 합계들, 총합계]다.
+ */
+export type StatsGrid = (string | number)[][];
+
+export function statsTableProps<S extends Schemas>(schemas: S): {
+  title: S["DynamicString"];
+  measure: S["DynamicString"];
+  grid: S["DynamicValue"];
+  fileName: S["DynamicString"];
+} {
+  return {
+    title: schemas.DynamicString,
+    measure: schemas.DynamicString, // 칸 값의 이름 (예: 예약 건수)
+    grid: schemas.DynamicValue, // StatsGrid
+    fileName: schemas.DynamicString, // 내려받을 파일 이름 (.xlsx)
+  };
+}

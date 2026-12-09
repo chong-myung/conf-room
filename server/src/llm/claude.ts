@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { DIMENSIONS, MEASURES } from "../domain/stats.js";
 import type { ChatModel, ModelResponse, ToolCall, TranscriptEntry } from "./chat.js";
 
 // 대화 기록과 함께 매번 그대로 보내므로 바꾸지 않는다 (바뀌면 이전 턴의 추론 블록이 무효가 된다).
@@ -10,6 +11,7 @@ const SYSTEM_PROMPT = `너는 사내 업무를 돕는 친절한 비서다. 일�
 회의실 관련 요청은 도구로 처리한다.
 - 회의실을 찾거나 예약하려 하면 search_rooms를 부른다. 문장에 없는 값은 추측하지 말고 null로 둔다.
 - 예약된 회의나 예약 현황을 보려 하면 list_bookings를 부른다. 확정된 예약을 취소하려 할 때도 list_bookings로 달력을 보여 준다. 사용자는 달력에서 그 예약을 눌러 취소한다.
+- 회의실 이용 내역의 통계나 집계를 보려 하면 booking_stats를 부른다. 행과 열로 쓸 기준을 문장에서 찾고, 말하지 않은 것은 추측하지 말고 null로 둔다. 빠진 기준은 화면의 폼에서 사용자가 고른다.
 - 도구를 부르면 결과가 화면에 카드로 표시된다. 카드 내용을 글로 반복하지 말고, 필요하면 한 문장만 덧붙인다.
 - 예약 확정과 취소는 사용자가 카드의 버튼으로 한다. 너는 직접 예약하거나 취소할 수 없다.
 
@@ -23,6 +25,11 @@ const SYSTEM_PROMPT = `너는 사내 업무를 돕는 친절한 비서다. 일�
 const nullable = (type: "string" | "integer", description: string) => ({
   anyOf: [{ type }, { type: "null" }],
   description,
+});
+
+const nullableEnum = (values: Record<string, string>, description: string) => ({
+  anyOf: [{ type: "string", enum: Object.keys(values) }, { type: "null" }],
+  description: `${description} (${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(", ")})`,
 });
 
 const TOOLS: Anthropic.Beta.BetaTool[] = [
@@ -50,6 +57,23 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [
       type: "object",
       properties: { date: nullable("string", "YYYY-MM-DD. 특정 달만 언급하면 그 달의 1일. 언급이 없으면 null (오늘)") },
       required: ["date"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "booking_stats",
+    description: "회의실 예약 이용 통계를 행 기준 × 열 기준의 표로 화면에 보여준다. 표에는 엑셀 다운로드 버튼이 있다. 행이나 열이 빠지면 기준을 고르는 폼이 대신 표시된다.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        rows: nullableEnum(DIMENSIONS, "표의 행 기준. 언급이 없으면 null"),
+        cols: nullableEnum(DIMENSIONS, "표의 열 기준. 언급이 없으면 null"),
+        measure: nullableEnum(MEASURES, "칸에 넣을 값. 언급이 없으면 null (예약 건수)"),
+        from: nullable("string", "기간 시작 YYYY-MM-DD. 언급이 없으면 null (이번 달)"),
+        to: nullable("string", "기간 끝 YYYY-MM-DD. 언급이 없으면 null (이번 달)"),
+      },
+      required: ["rows", "cols", "measure", "from", "to"],
       additionalProperties: false,
     },
   },

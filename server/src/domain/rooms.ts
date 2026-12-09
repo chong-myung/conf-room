@@ -1,4 +1,5 @@
 // 회의실 목업 데이터와 예약 로직. 나중에 사내 예약 시스템 API로 교체할 부분이다.
+import { bookingStats, type StatsQuery, type StatsTable } from "./stats.js";
 
 export interface Room {
   id: string;
@@ -88,6 +89,11 @@ export class RoomService {
     return this.bookings
       .filter((b) => b.date.startsWith(`${month}-`))
       .sort((a, b) => a.date.localeCompare(b.date) || toMinutes(a.start) - toMinutes(b.start) || a.roomId.localeCompare(b.roomId));
+  }
+
+  /** 기간 안의 예약을 행 기준 × 열 기준으로 센 통계 표. */
+  stats(q: StatsQuery): StatsTable {
+    return bookingStats(this.bookings, this.rooms, q);
   }
 
   book(roomId: string, c: Criteria, info: BookingInfo): Booking | null {

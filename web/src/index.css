@@ -54,3 +54,14 @@ form button:disabled { background: #9ca3af; cursor: default; }
 .calendar-detail-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 .calendar-detail-actions button { border: 1px solid #e5e7eb; background: #fff; border-radius: 8px; padding: 4px 12px; cursor: pointer; }
 .calendar-detail-actions button.danger { border-color: #dc2626; background: #dc2626; color: #fff; }
+.search-form .stats-period { display: flex; align-items: center; gap: 6px; }
+.stats { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; overflow-x: auto; }
+.stats-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.stats-header h4 { margin: 0; font-size: 16px; }
+.stats-header button { border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 8px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.stats-header button:disabled { opacity: 0.4; cursor: default; }
+.stats table { border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+.stats caption { text-align: left; color: #6b7280; font-size: 13px; padding-bottom: 4px; }
+.stats th, .stats td { border: 1px solid #e5e7eb; padding: 4px 10px; text-align: right; }
+.stats th[scope="row"], .stats thead th:first-child { text-align: left; background: #f9fafb; }
+.stats thead th, .stats tfoot th, .stats tfoot td { background: #f9fafb; font-weight: 600; }
